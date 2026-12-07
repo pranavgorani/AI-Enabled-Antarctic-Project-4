@@ -1,59 +1,50 @@
 # System Architecture & Engineering Design
-## Polar Navigator AI — MoES / NCPOR Decision Support System
+## CRYOVANTA AI — Polar Intelligence Systems (Independent Project 04)
 
 > **Compliance & Legal Notice:**  
-> Developed as an SIH prototype addressing an MoES/NCPOR problem statement.  
-> Advisory decision support only. Not certified for sole navigation.
+> Independent scientific research & hackathon decision-support prototype (SIH prototype).  
+> Advisory decision support only. Not certified for sole operational navigation.
 
 ---
 
 ### 1. High-Level Architecture Overview
 
-Polar Navigator AI is an evidence-driven decision-support system designed for high-latitude Southern Ocean polar expeditions. It integrates satellite earth observation, meteorological reanalysis, hydrodynamic drift mechanics, vessel-specific ice resistance physics, and heuristic multi-objective pathfinding into an offline-first deployment architecture.
+CRYOVANTA AI is an evidence-driven polar intelligence platform for Southern Ocean expedition research. It pairs a React + TypeScript + Three.js + Leaflet web platform (`frontend/` compiled to `public/`) with a FastAPI + Python scientific backend (`app/`), offline-first `DataResponse` provenance (`Live -> Cached -> Demo`), and serverless Vercel compatibility (`api/index.py`).
 
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│                          PRESENTATION LAYER                            │
-│  Streamlit Command Center (10 Views)  │  FastAPI REST Endpoints (20+)  │
-│  - Interactive Map (Folium/GeoJSON)   │  - Open-API / Docs & Health    │
-│  - Ship Mode / Low-Bandwidth Toggles  │  - RTZ & GPX Route Exporters   │
-└──────────────────────────────────┬─────────────────────────────────────┘
-                                   │
-┌──────────────────────────────────▼─────────────────────────────────────┐
-│                       DECISION & ENGINE LAYER                          │
-│ ┌──────────────────────────┐  ┌──────────────────────────────────────┐ │
-│ │   4D Time-Dependent A*   │  │   POLARIS Risk Engine (Circ.1519)    │ │
-│ │  - WGS84 Geodesic Dist   │  │  - RIO = Sum(C_i * RIV_i)            │ │
-│ │  - Antarctic Land Mask   │  │  - PC1 to PC7 Regulatory Profiles    │ │
-│ └────────────┬─────────────┘  └──────────────────┬───────────────────┘ │
-│              │                                   │                     │
-│ ┌────────────▼─────────────┐  ┌──────────────────▼───────────────────┐ │
-│ │  Pareto Frontier Solver  │  │    Lindqvist (1989) Fuel Model       │ │
-│ │  - Risk vs Fuel vs Time  │  │  - Crushing + Breaking + Submersion  │ │
-│ │  - +/- 10% Sensitivity   │  │  - SFOC 185 g/kWh Engine Model       │ │
-│ └──────────────────────────┘  └──────────────────────────────────────┘ │
-└──────────────────────────────────┬─────────────────────────────────────┘
-                                   │
-┌──────────────────────────────────▼─────────────────────────────────────┐
-│                         ANALYTICS & ML LAYER                           │
-│ ┌──────────────────────────┐  ┌──────────────────────────────────────┐ │
-│ │  Sea-Ice Forecasting ML  │  │     Monte Carlo Iceberg Ensemble     │ │
-│ │  - Gradient Boosting/RF  │  │  - 100-300 Stochastic Perturbations  │ │
-│ │  - Baseline Benchmark    │  │  - 50% & 90% Probability Corridors   │ │
-│ │    (Persistence/Climato) │  │  - Historical Backtesting Error      │ │
-│ └──────────────────────────┘  └──────────────────────────────────────┘ │
-└──────────────────────────────────┬─────────────────────────────────────┘
-                                   │
-┌──────────────────────────────────▼─────────────────────────────────────┐
-│                    DATA ABSTRACTION & ACCESS LAYER                     │
-│ ┌────────────────────────────────────────────────────────────────────┐ │
-│ │       Standardized DataResponse Envelope (Live -> Cached -> Demo)  │ │
-│ │  - NSIDC Sea Ice Index (Bootstrap V3 NetCDF)                       │ │
-│ │  - Copernicus CDS ERA5 Marine Winds & Temperatures                 │ │
-│ │  - CMEMS Southern Ocean Hydrodynamics (Currents & SST)             │ │
-│ │  - US NIC / BYU Antarctic Iceberg Tracking Database                │ │
-│ └────────────────────────────────────────────────────────────────────┘ │
-└────────────────────────────────────────────────────────────────────────┘
++-------------------------------------------------------------------------+
+|                           PRESENTATION LAYER                            |
+|  CRYOVANTA AI Web App (frontend/ -> public/, Glacier Light Theme)       |
+|  - Three.js 3D Hero, Interactive 3D Antarctic Globe, Vessel Digital Twin |
+|  - 2D Leaflet Fallback, Chart.js Diagnostics, 20 Modular Views            |
+|  - Offline Expedition Mode (Service Worker sw.js + localStorage cache)  |
+|  Streamlit Backup Workbench (streamlit_app.py)                          |
++------------------------------------+------------------------------------+
+                                     | REST / JSON / PDF / CSV / GPX / RTZ
++------------------------------------v------------------------------------+
+|                         FASTAPI & ENGINE LAYER                          |
+|  4D Time-Dependent A* (`app/routing/`) | IMO POLARIS RIO (`app/risk/`)  |
+|  - WGS84 Geodesic (`pyproj.Geod`)      | - PC1-PC7 YAML Tables          |
+|  - Antimeridian Wrap & Land Mask       | - Dynamic Speed / Escort Flags |
+|  Pareto Solver & Sensitivity           | Lindqvist (1989) Fuel Model    |
++------------------------------------+------------------------------------+
+                                     |
++------------------------------------v------------------------------------+
+|                          ANALYTICS & ML LAYER                           |
+|  Sea-Ice Forecasting (`app/ml/sea_ice_model.py`, `metrics.py`)          |
+|  - Chronological Train/Val Split (Days 1-15 train, Days 16-26 val)      |
+|  - GradientBoosting, RandomForest, Ridge Linear AR, Persistence, Clim   |
+|  Monte Carlo Iceberg Ensemble (`app/ml/iceberg_model.py`, 100-300 runs) |
+|  CRYOVANTA Copilot (`app/services/ai_assistant.py`) with Epistemic Tags |
++------------------------------------+------------------------------------+
+                                     |
++------------------------------------v------------------------------------+
+|                      DATA ABSTRACTION & PROVENANCE                      |
+|  Standardized DataResponse Envelope (`data_mode`: LIVE / CACHED / DEMO) |
+|  - NSIDC Sea Ice Index, Copernicus ERA5, CMEMS Ocean, USNIC/BYU Icebergs|
+|  - Indian Polar Stations (Maitri, Bharati) & Global Stations            |
+|  - Simulated Vessel Telemetry (`RV Bharati Explorer`, `is_live_ais: false`)
++-------------------------------------------------------------------------+
 ```
 
 ---
@@ -61,43 +52,24 @@ Polar Navigator AI is an evidence-driven decision-support system designed for hi
 ### 2. Core Subsystems
 
 #### 2.1 Provider Abstraction Hierarchy (`Live -> Cached -> Demo`)
-To operate reliably in remote polar deployments with intermittent satellite connectivity:
-1. **Live:** Fetches latest NetCDF / GRIB / JSON feeds if remote APIs are reachable.
-2. **Cached:** Loads previously synchronized files from local disk (`data/cache/`), enabling full **Ship Mode (Offline-First)** without Internet access.
-3. **Demo / Simulated:** Synthesizes physically grounded cryospheric patterns when no local cache is available.
-4. **Metadata Registry:** Every dataset is stamped with source, spatial resolution, CRS (EPSG:4326), update frequency, license, and citation.
+To operate reliably in remote polar deployments and serverless environments:
+1. **Live:** Fetches external feeds only when live credentials are configured (`GET /api/data-mode`, `POST /api/data-mode`). Switching from `demo` to `live` is refused when external credentials are absent so demo data is never mislabeled as live.
+2. **Cached / Offline Expedition Mode:** Loads cached snapshots from local storage (`data/cache/` and browser Service Worker `/sw.js`).
+3. **Demo / Simulated:** Generates deterministic cryospheric, iceberg, weather, and vessel telemetry labeled explicitly (`SIMULATED VESSEL TELEMETRY`).
 
 #### 2.2 Vessel-Specific Ice Risk: IMO POLARIS (MSC.1/Circ.1519)
-Implements the Polar Operational Limit Assessment Risk Indexing System:
+Computes the Risk Index Outcome:
 $$\text{RIO} = \sum_{i} \left( C_i \times \text{RIV}_i \right)$$
-Where:
-- $C_i$: Ice concentration in tenths (0 to 10) for ice development stage $i$.
-- $\text{RIV}_i$: Risk Index Value loaded from versioned YAML tables (`config/polaris_riv.yaml`) corresponding to the vessel's IACS Polar Class (PC1 through PC7).
-
-**Operational Categories:**
-- $\text{RIO} \ge 0$: **Normal Operation** (Standard polar navigation).
-- $-10 \le \text{RIO} < 0$: **Elevated Operational Risk** (Speed reduction, continuous ice watch).
-- $\text{RIO} < -10$: **Special Consideration Required** (Operation subject to icebreaker escort or non-entry).
+using versioned tables in `config/polaris_riv.yaml` for Polar Classes `PC1` through `PC7`:
+- $\text{RIO} \ge 0$: Normal Operation
+- $-10 \le \text{RIO} < 0$: Elevated Operational Risk
+- $\text{RIO} < -10$: Special Consideration Required (subject to icebreaker escort or non-entry)
 
 #### 2.3 Monte Carlo Iceberg Trajectory Ensemble
-Rather than predicting a single deterministic line, the system models stochastic variability:
-- 100 to 300 Monte Carlo runs per target iceberg.
-- Gaussian perturbations applied to wind speed ($\pm 15\%$), wind heading ($\pm 12^\circ$), ocean current speed ($\pm 18\%$), current heading ($\pm 12^\circ$), and initial radar fix uncertainty ($\sim 300\text{ m}$).
-- Generates **50% median probability core** and **90% clearance boundary polygon** across 24h, 48h, and 72h lead times.
+Generates 100-300 stochastic perturbations across wind speed/heading, current speed/heading, and radar fix uncertainty to compute 50% core and 90% uncertainty corridors across 24h, 48h, and 72h horizons.
 
 #### 2.4 Time-Dependent Geodesic A* Pathfinder
-- Computes true geodesic distances over the WGS84 reference ellipsoid using `pyproj.Geod`.
-- Intersects all paths against the continental boundary and ice-shelf mask (`app/geospatial/land_mask.py`).
-- 4th dimension (time): calculates dynamic arrival hour $t = t_0 + \Delta t$ at each intermediate waypoint and samples the forecasted ice concentration at that specific arrival time.
-- Geodesic line-of-sight path smoothing eliminates zigzag artifacts while preserving land clearance.
+Uses WGS84 geodesic distances (`pyproj.Geod`), continental and ice-shelf collision checks (`app/geospatial/land_mask.py` with coastal approaches for Maitri and Bharati), antimeridian wrapping in `build_grid`, fuel-capacity checks, and time-varying ice penalties. Unreachable or blocked requests return `NO FEASIBLE ROUTE` rather than fabricated paths.
 
-#### 2.5 Multi-Objective Pareto Frontier & Sensitivity
-Evaluates candidate routes over conflicting metrics:
-- **Minimizing Risk:** Composite environmental risk and POLARIS RIO.
-- **Minimizing Fuel:** Lindqvist (1989) level ice resistance ($R_{ice} = R_c + R_b + R_s$) + open-water hydrodynamic drag.
-- **Minimizing Time:** Distance divided by ice-adjusted vessel transit speed.
-- **Sensitivity Analysis:** Perturbs objective weights by $\pm 10\%$ and calculates a Rank-1 Stability Score ($0.0 - 1.0$) to guarantee route selection robustness.
-
-#### 2.6 Maritime Route Interchange (IEC 61174 & GPX)
-- **IEC 61174 (Edition 4) RTZ XML:** Industry-standard Route Plan Exchange schema used by Electronic Chart Display and Information Systems (ECDIS).
-- **GPX 1.1:** Universal GPS exchange format for bridge hand-helds, chart plotters, and GIS packages.
+#### 2.5 Maritime Route Interchange & Reports
+Supports IEC 61174 RTZ XML (`/api/route/export/rtz`), GPX 1.1 (`/api/route/export/gpx`), PDF expedition reports (`/api/report/export`), CSV (`/api/report/export/csv`), and JSON (`/api/report/export/json`).

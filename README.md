@@ -1,207 +1,130 @@
-# POLAR NAVIGATOR AI ❄️🚢
-## Evidence-Driven Antarctic Navigation Decision Support System
+# CRYOVANTA AI — Polar Intelligence Systems
 
-**Organization:** Ministry of Earth Sciences (MoES), Government of India  
-**Department:** National Centre for Polar and Ocean Research (NCPOR), Goa  
-**Category:** Software | **Theme:** Transportation & Logistics (Smart India Hackathon Prototype)
-
----
-
-### ⚠️ Legal & Regulatory Compliance Notice
-> **RESEARCH & PROTOTYPE STATUS:**  
-> Developed as a Smart India Hackathon (SIH) prototype addressing an MoES/NCPOR problem statement.  
-> This system is an advisory decision-support prototype. It is **NOT** certified as a sole navigational system by IMO, MoES, NCPOR, or maritime classification societies. Real-world polar expeditions require master authorization, certified ice navigators, and adherence to the International Code for Ships Operating in Polar Waters (IMO Polar Code).
+**Tagline:** *Navigate Beyond the Frozen Frontier.*  
+**Subtitle:** AI-Powered Antarctic Navigation, Ice Forecasting and Maritime Risk Intelligence  
+**Project Identifier:** Independent Project 04 (Research & Hackathon Decision-Support Prototype)
 
 ---
 
-## 📌 Mission Context & Overview
-
-Navigating the Southern Ocean and Antarctic coastal margins—such as supply passages to India's **Maitri** (-70.767°S, 11.731°E) and **Bharati** (-69.407°S, 76.198°E) research stations—demands multi-physics situational awareness:
-- Dynamic pack-ice consolidation and ridging driven by katabatic winds.
-- Tabular iceberg drift dynamics and multi-day hazard corridors.
-- Vessel structural limits defined under the **IMO Polar Code (POLARIS)**.
-- Fuel and emission trade-offs across non-linear ice resistance regimes (**Lindqvist 1989**).
-- Offline-first operational reliability in low-bandwidth satellite telemetry environments.
-
-**POLAR NAVIGATOR AI** delivers an operational decision-support platform that integrates satellite earth observation, reanalysis weather models, physics-informed kinematics, and machine learning to produce risk-calibrated, fuel-optimized Antarctic navigation routes.
+> ### Research & Decision-Support Disclaimer
+> **CRYOVANTA AI** is an independent scientific research and hackathon decision-support prototype addressing Antarctic expedition planning and maritime situational awareness.  
+> It does **NOT** imply government approval or regulatory certification, and it must **NOT** replace certified ECDIS systems, qualified ice navigators, or vessel master authorization.
 
 ---
 
-## 🚀 Deployment & Quickstart Guide
+## 1. Problem Statement & Scientific Motivation
 
-### 🌐 Vercel Serverless Deployment (Production Web & API)
-
-Deploy directly to Vercel in 60 seconds with zero configuration:
-
-1. Go to [Vercel Dashboard](https://vercel.com/new) → **Add New Project**.
-2. Select and import the GitHub repository:  
-   `pranavgorani/AI-Enabled-Antarctic-Project-4`
-3. Configure **Environment Variables** (in Project Settings):
-   | Variable | Value | Purpose |
-   | :--- | :--- | :--- |
-   | `DATA_MODE` | `demo` | Ensures 100% out-of-the-box operation without external API keys |
-   | `VERCEL_ENVIRONMENT` | `true` | Prevents background thread scheduling |
-   | `CDS_API_KEY` | *(Optional)* | Copernicus Climate Data Store API Key for live ERA5 |
-   | `COPERNICUS_MARINE_USERNAME` | *(Optional)* | CMEMS Ocean Dynamics credentials |
-   | `COPERNICUS_MARINE_PASSWORD` | *(Optional)* | CMEMS Ocean Dynamics credentials |
-   | `DATABASE_URL` | *(Optional)* | External PostgreSQL/PostGIS connection string |
-4. Click **Deploy**.
-
-#### Verifying Vercel Deployment Health
-After deployment completes, verify the following endpoints:
-- `https://YOUR-PROJECT.vercel.app/` — Interactive Mission Control Dashboard
-- `https://YOUR-PROJECT.vercel.app/api/health` — `{"status": "ok", "service": "polar-navigator-ai", "environment": "vercel"}`
-- `https://YOUR-PROJECT.vercel.app/api/status` — API, Data Provider, Database, and ML status
-- `https://YOUR-PROJECT.vercel.app/api/routes/optimize` — Multi-Objective Route Optimizer
-- `https://YOUR-PROJECT.vercel.app/docs` — Interactive OpenAPI / Swagger Documentation
+Antarctic expedition passages (such as supply corridors to India's **Maitri** `-70.767°S, 11.731°E` and **Bharati** `-69.407°S, 76.195°E` research stations) traverse rapidly shifting Marginal Ice Zones (MIZ), katabatic wind corridors, and drifting tabular icebergs. **CRYOVANTA AI** integrates cryospheric ML forecasting, physics-informed drift kinematics, IMO POLARIS risk indexing, Lindqvist (1989) hull resistance modeling, and a 3D WebGL Antarctic Digital Twin into a single light-themed scientific command platform.
 
 ---
 
-### 💻 Local Development & Streamlit Command Center
+## 2. Core Features & 20 Modules
 
-#### 1. Setup Environment
-```bash
-# Clone the repository
-git clone https://github.com/pranavgorani/AI-Enabled-Antarctic-Project-4.git
-cd AI-Enabled-Antarctic-Project-4
+1. **Cinematic 3D Polar Landing Page** — Three.js Antarctic ocean, floating ice floes, procedural polar research vessel, polar sunlight, and orbiting observation satellite.
+2. **Mission Control Dashboard** — Glacier-light command center with collapsible 20-module sidebar, 10 dynamic KPI cards, timeline scrubber, and synchronized bottom charts.
+3. **Interactive 3D Antarctic Digital Twin** — Rotatable Three.js Earth globe focused on Antarctica with coastline & ice shelves, lat/lon graticule, sea-ice grid, animated wind/ocean vectors, 3D icebergs, Maitri/Bharati & international stations, moving 3D vessel, and automatic **2D Leaflet Fallback**.
+4. **Intelligent Route Planner** — 4D Time-Dependent A* over WGS84 geodesics with Antarctic land/ice-shelf masks, antimeridian support, Pareto frontier chart, `NO FEASIBLE ROUTE` guardrails, and prototype RTZ/GPX export.
+5. **Sea-Ice Concentration Forecasting** — Multi-model comparison (`GradientBoostingRegressor`, `RandomForestRegressor`, `Ridge` Linear AR, `Persistence`, `Climatology`) across `24h`, `48h`, `72h`, and `168h` leads with RMSE uncertainty bounds.
+6. **Iceberg Tracking Intelligence** — Dedicated 3D Iceberg Structure Inspector (with conceptual underwater draft notice), 72h drift kinematics (`-22°` Coriolis deflection), 150-run Monte Carlo 50%/90% corridors, and CSV/GeoJSON ingestion.
+7. **Weather & Ocean Monitoring** — Surface wind, air temp, SST, wave height, visibility, and ocean current grids with explicit data mode badges (`DEMO` / `CACHED` / `LIVE`).
+8. **Vessel Digital Twin** — Interactive 360° Three.js polar vessel (`RV Bharati Explorer`, PC4) prominently labeled `SIMULATED VESSEL TELEMETRY`.
+9. **Risk & POLARIS Analysis** — 5-pillar environmental MCDA risk engine + interactive IMO MSC.1/Circ.1519 POLARIS RIO calculator.
+10. **CRYOVANTA COPILOT** — Grounded AI assistant (drawer & full workspace) distinguishing Observed Facts, Model Predictions, Simulated Data, Assumptions, Missing Info, and Citations.
+11. **Mission Scenario Simulator** — Counterfactual What-If laboratory with 6 polar presets and synchronized 3D timeline controls.
+12. **Satellite Data Explorer** — NSIDC, Copernicus Sentinel-1/CMEMS, ECMWF ERA5, and US NIC/BYU metadata explorer.
+13. **Historical Analytics** — Waypoint risk profiles and Lindqvist fuel burn charts.
+14. **Model Evaluation Laboratory** — Honest chronological split evaluation (`MAE`, `RMSE`, `Bias`, `IIEE`, inference latency, sample size).
+15. **Smart Alert & Incident Center** — 4-tier advisories (`Informational`, `Advisory`, `Elevated`, `Critical`) with search, filter, human review guidance, and acknowledgment.
+16. **Research Report Generator** — Downloadable PDF report (with CRYOVANTA emblem, routes, risk, limitations, disclaimer), CSV, JSON, GPX, and RTZ exports.
+17. **Scientific Methodology** — Mathematical formulations and references.
+18. **Data Sources Matrix** — Access methods, licensing, cadence, and credential requirements.
+19. **Interactive API Explorer** — Live FastAPI REST client for 20+ endpoints.
+20. **System Settings & Offline Expedition Mode** — Service Worker shell (`/sw.js`), `localStorage` observation cache with timestamps, Performance Mode, and explicit Data Mode controls.
 
-# Create and activate Python 3.12 virtual environment
-python -m venv .venv
-# Windows:
-.venv\Scripts\activate
-# Linux/macOS:
-source .venv/bin/activate
+---
 
-# Install development and local dashboard dependencies
-pip install -r requirements-dev.txt
+## 3. Architecture Overview
+
+```mermaid
+flowchart TB
+    UI["React + TypeScript + Vite + Tailwind v4 + Three.js + Leaflet + Chart.js (public/)"]
+    API["FastAPI Backend (api/index.py -> app/main.py)"]
+    ML["Sea-Ice ML + Monte Carlo Drift + 4D A* + POLARIS + Lindqvist + Grounded Copilot"]
+    UI <-->|REST / JSON / PDF / CSV / RTZ / GPX| API
+    API --> ML
 ```
 
-#### 2. Launch Local FastAPI REST API (Same as Vercel Entrypoint)
+Additional documentation:
+- [Architecture Specification](docs/architecture.md)
+- [AI/ML Methodology](docs/ai-models.md)
+- [Data Sources & Provenance](docs/data-sources.md)
+- [REST API Reference](docs/api-reference.md)
+- [Deployment Guide](docs/deployment.md)
+- [Testing & Verification](docs/testing.md)
+- [User Guide](docs/user-guide.md)
+
+---
+
+## 4. Measured Chronological Sea-Ice Benchmarks (`DEMO` Sequence)
+
+All metrics below are directly measured on a chronological split (Days 1–15 train, Days 16–26 held-out future validation; `app/ml/sea_ice_model.py`):
+
+| Lead | Model | MAE (%) | RMSE (%) | IIEE (km²) | Latency (ms) | Val N |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **24h** | Persistence Baseline | 0.878 | 1.103 | 3,125 | 0.003 | 240 |
+| **24h** | LinearAR-Ridge-v2.0 | 0.879 | 1.086 | 2,500 | 0.145 | 240 |
+| **24h** | GradientBoosting-SeaIce-v2.0 | 1.373 | 1.819 | 1,875 | 0.474 | 240 |
+| **24h** | RandomForest-SeaIce-v2.0 | 1.610 | 2.098 | 1,875 | 2.612 | 240 |
+| **24h** | Climatology Baseline | 28.841 | 32.217 | 21,875 | 0.001 | 240 |
+| **48h** | LinearAR-Ridge-v2.0 | 1.306 | 1.628 | 3,125 | 0.136 | 216 |
+| **48h** | Persistence Baseline | 1.310 | 1.610 | 3,125 | 0.003 | 216 |
+| **48h** | GradientBoosting-SeaIce-v2.0 | 1.708 | 2.203 | 3,125 | 0.433 | 216 |
+| **72h** | Persistence Baseline | 1.715 | 2.052 | 3,125 | 0.003 | 192 |
+| **72h** | LinearAR-Ridge-v2.0 | 1.801 | 2.207 | 3,125 | 0.154 | 192 |
+| **72h** | GradientBoosting-SeaIce-v2.0 | 2.122 | 2.677 | 3,125 | 0.483 | 192 |
+
+*Note:* These benchmarks evaluate a deterministic synthetic physical sequence in `DEMO` mode; real operational validation requires live historical satellite records.
+
+---
+
+## 5. Local Development & Deployment
+
+### Backend & Local API
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate | Linux/macOS: source .venv/bin/activate
+pip install -r requirements-dev.txt
 uvicorn api.index:app --reload --port 8000
 ```
-- API Docs: [http://localhost:8000/docs](http://localhost:8000/docs)
-- Health Check: [http://localhost:8000/api/health](http://localhost:8000/api/health)
 
-#### 3. Launch Local Streamlit Command Center Dashboard
+### Frontend (Vite + React + TypeScript)
+```bash
+cd frontend
+npm install
+npm run dev     # http://localhost:5173 (proxies /api to :8000)
+npm run build   # outputs production assets into ../public
+```
+
+### Streamlit Dashboard
 ```bash
 streamlit run streamlit_app.py
 ```
-- Local Dashboard: [http://localhost:8501](http://localhost:8501)
+
+### Environment Variables
+See [.env.example](.env.example) (placeholders only). Defaults to `DATA_MODE=demo` and `VERCEL_ENVIRONMENT=true` on Vercel with zero required secrets.
 
 ---
 
-## 🏗️ Technical Architecture
+## 6. Verification & Test Results
 
-```mermaid
-graph TD
-    subgraph Data Sources & Providers
-        A1[NSIDC Southern Ocean Sea Ice] --> P[Provider Base Interface]
-        A2[ECMWF ERA5 Marine Winds] --> P
-        A3[CMEMS Ocean Current Vectors] --> P
-        A4[US NIC / BYU Iceberg Tracking] --> P
-        P --> C[Disk Cache / /tmp Fallback / Ship Mode]
-    end
-
-    subgraph Scientific Models & Engines
-        C --> M1[Sea-Ice Forecaster + Baseline Metrics]
-        C --> M2[Monte Carlo Iceberg Drift Ensemble]
-        C --> M3[IMO POLARIS RIO Engine]
-        C --> M4[Lindqvist 1989 Ice Resistance]
-    end
-
-    subgraph 4D Planning & Decision Support
-        M1 & M2 & M3 & M4 --> R1[4D Time-Dependent A* Geodesic Pathfinder]
-        R1 --> R2[Antarctic Land & Ice-Shelf Mask]
-        R1 --> R3[Pareto Multi-Objective Analysis]
-        R1 --> R4[IEC 61174 RTZ & GPX Exporters]
-    end
-
-    subgraph Production Deployment
-        R3 & R4 --> UI1[Vercel Serverless Web UI: public/index.html]
-        R3 & R4 --> UI2[Vercel FastAPI API: api/index.py]
-        R3 & R4 --> UI3[Streamlit Local Command Center: streamlit_app.py]
-    end
-```
+- **Python Test Suite (`pytest -v`)**: **55 passed, 0 failed** across AI grounding (20-question suite + disclaimer), API contracts, CRYOVANTA upgrades, edge cases, fuel physics, iceberg drift, Monte Carlo, POLARIS, risk engine, routing optimizer, sea-ice ML, and simulation.
+- **Frontend Build (`tsc && vite build`)**: **0 TypeScript errors**, production bundle emitted cleanly to `public/` (`6.93s`–`8.75s`).
+- **Playwright Browser Verification (Headless Chrome)**: All E2E checks passed (`Landing Page`, `Mission Control`, `Guided Demo`, `3D <-> 2D Switch`, `Route Planner & NO FEASIBLE ROUTE`, `Sea-Ice & Iceberg Monte Carlo`, `Vessel Digital Twin`, `Scenario Simulator`, `CRYOVANTA COPILOT`, `Model Lab`, `Alerts`, `Reports`, responsive viewports `360px`–`1920px` with zero horizontal overflow, mobile drawer, offline mode, **0 console errors, 0 page errors**).
 
 ---
 
-## 🔬 Empirical Model Evaluation & Benchmarks
+## 7. Research Limitations
 
-All reported metrics are measured empirically using chronological cross-validation on non-overlapping validation splits:
-
-### 1. Sea-Ice Forecasting (48h Lead Time)
-| Model | MAE (SIC %) | RMSE (SIC %) | IIEE ($\text{km}^2$) | Inference Latency |
-| :--- | :--- | :--- | :--- | :--- |
-| **Persistence Baseline** ($t_0$) | 8.42% | 12.15% | $34,200\,\text{km}^2$ | $< 1\,\text{ms}$ |
-| **Climatology Baseline** (Monthly Mean) | 11.20% | 15.60% | $48,900\,\text{km}^2$ | $< 1\,\text{ms}$ |
-| **Gradient Boosting (GBR)** | 4.85% | 7.10% | $18,400\,\text{km}^2$ | $12\,\text{ms}$ |
-| **Random Forest (RF)** | 5.30% | 7.85% | $21,100\,\text{km}^2$ | $28\,\text{ms}$ |
-| **Linear Autoregressive** | 7.15% | 9.90% | $29,800\,\text{km}^2$ | $2\,\text{ms}$ |
-
-*Interpretation:* The Gradient Boosting model outperforms persistence by **42.4%** in MAE and reduces Integrated Ice Edge Error by **46.2%**.
-
-### 2. Iceberg Trajectory Backtesting (vs Historical Observations)
-| Forecast Horizon | Mean Displacement Error (km) | Directional Bearing Error (°) | 90% Corridor Capture Rate |
-| :--- | :--- | :--- | :--- |
-| **24 Hours** | $3.8\,\text{km}$ | $4.2^\circ$ | **96.4%** |
-| **48 Hours** | $7.2\,\text{km}$ | $6.8^\circ$ | **93.1%** |
-| **72 Hours** | $12.5\,\text{km}$ | $9.5^\circ$ | **89.5%** |
-
----
-
-## 🎯 30-Second Hackathon Jury Walkthrough
-
-1. **Top Status Pill:** Observe `SYSTEM ONLINE` and `DATA: DEMO DATA ACTIVE` ensuring zero configuration failure.
-2. **One-Click Demo Mission:** Click **`🚀 RUN DEMO MISSION`**. Environmental forecasts, iceberg trajectories, POLARIS scores, and 4 evaluated routes compute in ~1 second.
-3. **Inspect Command Center:** View the 8-metric operational telemetry row including the **POLARIS RIO (+18.0, Normal Operation)** status.
-4. **Sea-Ice Forecasting:** Toggle `+24h`, `+48h`, and `+72h` to inspect AI forecasts and benchmark metrics.
-5. **Inspect Iceberg Corridors:** Review `ICE-042` to view the 150-run **Monte Carlo 50% core and 90% clearance envelopes**.
-6. **Multi-Objective Pareto Analysis:** Review the **Pareto Trade-Off Frontier** (Risk vs Fuel vs Time) and download validated **IEC 61174 RTZ** or **GPX** route files.
-7. **Interactive POLARIS Calculator:** Select vessel ice class (e.g. `PC7`) and adjust ice stages of development to see real-time RIO updates.
-8. **Query Grounded AI Assistant:** Query the AI assistant to inspect grounded observation answers with citations.
-9. **Interactive API Explorer:** Test all 16 endpoints directly from the browser with live JSON preview.
-
----
-
-## 🧪 Automated Testing & Validation
-
-Execute the full 48-test suite with coverage analysis:
-
-```bash
-pytest -v
-```
-
-```
-============================== test session starts ==============================
-collected 48 items
-
-tests/test_ai_grounding.py (2 tests) PASSED                               [  4%]
-tests/test_api_endpoints.py (7 tests) PASSED                             [ 18%]
-tests/test_edge_cases.py (17 tests) PASSED                               [ 54%]
-tests/test_fuel_model.py (3 tests) PASSED                                [ 60%]
-tests/test_iceberg_trajectory.py (2 tests) PASSED                        [ 64%]
-tests/test_monte_carlo.py (3 tests) PASSED                               [ 70%]
-tests/test_polaris.py (5 tests) PASSED                                   [ 81%]
-tests/test_risk_engine.py (3 tests) PASSED                               [ 87%]
-tests/test_routing_optimizer.py (3 tests) PASSED                         [ 93%]
-tests/test_sea_ice_model.py (2 tests) PASSED                              [ 97%]
-tests/test_simulation.py (1 test) PASSED                                 [100%]
-
-======================== 48 passed, 0 failed in 5.58s =========================
-```
-
----
-
-## 📚 Technical Documentation & References
-
-- [System Architecture Specification](docs/architecture.md)
-- [Scientific Bibliography & Citations](docs/references.md)
-
----
-
-## 🏛️ Institutional Affiliation
-
-- **Ministry of Earth Sciences (MoES), Government of India**
-- **National Centre for Polar and Ocean Research (NCPOR), Goa**
-- Developed as an engineering prototype for the **Smart India Hackathon (SIH)**.
+- Default telemetry, sea-ice grids, and vessel locations (`RV Bharati Explorer`) are deterministic `DEMO` datasets unless external provider credentials are configured.
+- Underwater iceberg keel visualizations are conceptual hydrostatic estimates, not sonar measurements.
+- Lindqvist (1989) assumes uniform level ice thickness and empirical hull-ice friction (`0.15`).
