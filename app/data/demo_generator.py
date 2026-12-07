@@ -101,26 +101,50 @@ ANTARCTIC_STATIONS = [
         "elevation_m": 1400,
         "type": "Zero-Emission Summer",
         "status": "Active"
+    },
+    {
+        "name": "McMurdo Station",
+        "country": "United States",
+        "operator": "USAP / NSF",
+        "latitude": -77.842,
+        "longitude": 166.686,
+        "elevation_m": 10,
+        "type": "Permanent",
+        "status": "Active"
+    },
+    {
+        "name": "Rothera Research Station",
+        "country": "United Kingdom",
+        "operator": "BAS",
+        "latitude": -67.568,
+        "longitude": -68.125,
+        "elevation_m": 4,
+        "type": "Permanent",
+        "status": "Active"
     }
 ]
 
 DEFAULT_VESSEL = {
-    "name": "RV Explorer",
+    "name": "RV Bharati Explorer",
     "call_sign": "VLEXP-IND",
     "operator": "NCPOR / MoES",
-    "ice_class": "PC3",  # Polar Class 3 (Year-round operation in second-year ice)
-    "latitude": -58.5,
-    "longitude": 10.5,
+    "ice_class": "PC4",
+    "latitude": -61.0,
+    "longitude": 10.65,
     "heading_deg": 178.0,
-    "speed_knots": 12.5,
+    "speed_knots": 12.0,
     "cruising_speed_knots": 12.0,
     "max_speed_knots": 15.5,
     "fuel_capacity_mt": 2500.0,
     "fuel_remaining_mt": 2180.0,
     "base_fuel_rate_mt_per_nm": 0.035,
+    "engine_status": "Nominal — Twin Polar Diesel-Electric (72% MCR)",
+    "voyage_progress_pct": 21.4,
     "destination": "Maitri Research Station",
     "dest_lat": -70.767,
-    "dest_lon": 11.731
+    "dest_lon": 11.731,
+    "telemetry_status": "SIMULATED VESSEL TELEMETRY",
+    "is_live_ais": False
 }
 
 DEFAULT_ICEBERGS = [

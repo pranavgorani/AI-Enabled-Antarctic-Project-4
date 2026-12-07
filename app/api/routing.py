@@ -33,6 +33,10 @@ class RouteOptimizationRequest(BaseModel):
     dest_lat: Optional[float] = None
     dest_lon: Optional[float] = None
     vessel_speed_knots: Optional[float] = None
+    fuel_capacity_mt: Optional[float] = 2500.0
+    weight_risk: Optional[float] = 0.55
+    weight_fuel: Optional[float] = 0.20
+    weight_distance: Optional[float] = 0.15
 
 
 class RecalculateRequest(BaseModel):
@@ -47,6 +51,7 @@ def optimize_routes(req: RouteOptimizationRequest = None):
     """
     Computes 4 evaluated navigation routes (Recommended Lower-Risk, Fastest, Fuel-Efficient, Alternative).
     Supports both nested (start: {lat, lon}) and flat (start_lat) parameters.
+    Returns NO FEASIBLE ROUTE when coordinates are invalid, intersect land/ice shelves, or violate fuel constraints.
     """
     if req is None:
         req = RouteOptimizationRequest()
@@ -56,21 +61,44 @@ def optimize_routes(req: RouteOptimizationRequest = None):
     d_lat = req.destination.lat if req.destination else (req.dest_lat if req.dest_lat is not None else -70.767)
     d_lon = req.destination.lon if req.destination else (req.dest_lon if req.dest_lon is not None else 11.731)
     spd = req.vessel.speed if req.vessel else (req.vessel_speed_knots if req.vessel_speed_knots is not None else 12.0)
+    ice_cls = req.vessel.ice_class if req.vessel else "PC4"
 
     routes = route_optimizer.generate_all_routes(
         start_lat=s_lat,
         start_lon=s_lon,
         dest_lat=d_lat,
         dest_lon=d_lon,
-        vessel_speed_knots=spd
+        vessel_speed_knots=spd,
+        vessel_ice_class=ice_cls,
+        fuel_capacity_mt=req.fuel_capacity_mt or 2500.0,
+        weight_risk=req.weight_risk if req.weight_risk is not None else 0.55,
+        weight_fuel=req.weight_fuel if req.weight_fuel is not None else 0.20,
+        weight_distance=req.weight_distance if req.weight_distance is not None else 0.15,
     )
 
-    rec = routes["recommended"]
     data_mode = os.getenv("DATA_MODE", "DEMO").upper()
+
+    if not routes.get("feasible", True):
+        return {
+            "success": False,
+            "feasible": False,
+            "status": "NO FEASIBLE ROUTE",
+            "reason": routes.get("reason", "No feasible Antarctic marine route found."),
+            "data_mode": data_mode,
+            "routes": routes,
+            "disclaimer": "DEMO DATA — ADVISORY RESEARCH PROTOTYPE ONLY — NOT FOR REAL-WORLD NAVIGATION"
+        }
+
+    rec = routes["recommended"]
 
     return {
         "success": True,
+        "feasible": True,
+        "status": routes.get("status", "OPTIMAL_FOUND"),
         "data_mode": data_mode,
+        "forecast_coverage_pct": routes.get("forecast_coverage_pct", 100.0),
+        "constraint_violations": routes.get("constraint_violations", []),
+        "data_limitations": routes.get("data_limitations", []),
         "route": rec,
         "routes": routes,
         "recommended": routes.get("recommended"),
@@ -82,7 +110,7 @@ def optimize_routes(req: RouteOptimizationRequest = None):
         "fuel": rec.get("estimated_fuel_mt", 0.0),
         "risk": rec.get("average_risk_score", 0.0),
         "confidence": 0.94,
-        "disclaimer": "DEMO DATA — NOT FOR REAL-WORLD NAVIGATION"
+        "disclaimer": "DEMO DATA — ADVISORY RESEARCH PROTOTYPE ONLY — NOT FOR REAL-WORLD NAVIGATION"
     }
 
 

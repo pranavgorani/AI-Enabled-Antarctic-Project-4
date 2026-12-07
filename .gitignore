@@ -48,3 +48,5 @@ data/cache/
 build/
 dist/
 *.egg-info/
+frontend/node_modules/
+frontend/dist/

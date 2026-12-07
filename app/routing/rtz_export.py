@@ -54,7 +54,7 @@ class MaritimeRouteExporter:
             attrib={
                 "routeName": route_name,
                 "vesselName": vessel_name,
-                "author": "Polar Navigator AI (SIH Prototype)",
+                "author": "CRYOVANTA AI (Research Prototype — Not Certified for Sole Navigation)",
                 "generationTime": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
             }
         )
@@ -104,7 +104,7 @@ class MaritimeRouteExporter:
     def export_gpx(
         route_name: str,
         waypoints: List[Tuple[float, float]],
-        description: str = "Polar Navigator AI Optimized Route"
+        description: str = "CRYOVANTA AI Research Prototype Route (Advisory Only — Not Certified)"
     ) -> str:
         """
         Generate standard GPX XML format for GIS and GPS devices.
@@ -113,7 +113,7 @@ class MaritimeRouteExporter:
             "gpx",
             attrib={
                 "version": "1.1",
-                "creator": "Polar Navigator AI - SIH MoES/NCPOR Prototype",
+                "creator": "CRYOVANTA AI - Polar Intelligence Systems (Research Prototype)",
                 "xmlns": "http://www.topografix.com/GPX/1/1"
             }
         )

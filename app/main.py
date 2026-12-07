@@ -1,27 +1,30 @@
 """
-Polar Navigator AI - Main FastAPI Application
-AI-Enabled Antarctic Sea-Ice, Iceberg Trajectory, and Navigation Decision Support System
-Ministry of Earth Sciences (MoES) / National Centre for Polar and Ocean Research (NCPOR)
+CRYOVANTA AI — Polar Intelligence Systems
+Main FastAPI Application (Independent Project 04)
 
-Developed as an SIH prototype addressing an MoES/NCPOR problem statement.
-Advisory decision support only. Not certified for sole navigation.
+AI-Powered Antarctic Navigation, Ice Forecasting, and Maritime Risk Intelligence.
+Advisory research & hackathon decision-support prototype. Not certified for sole navigation.
 """
 
+import csv
+import io
+import json
 import os
+import tempfile
 from datetime import datetime
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Literal
 from fastapi import FastAPI, Depends, HTTPException, Response, Query, Body, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database.database import init_db, get_db, is_db_connected
 from app.database.models import Mission
 from app.api import sea_ice, icebergs, weather, ocean, routing, risk, simulation, ai
 from app.services.report_generator import generate_mission_pdf
-from app.data.demo_generator import demo_generator
+from app.data.demo_generator import demo_generator, ANTARCTIC_STATIONS, DEFAULT_VESSEL
 from app.core.security import RateLimiter, verify_api_key_header
 from app.core.registry import registry
 from app.risk.polaris_engine import PolarisEngine
@@ -40,19 +43,26 @@ except Exception:
     pass
 
 app = FastAPI(
-    title="POLAR NAVIGATOR AI - Decision Support API",
+    title="CRYOVANTA AI — Polar Intelligence Systems API",
     description=(
         "Research and Decision Support REST API for Antarctic Sea-Ice Forecasting, "
         "Monte Carlo Iceberg Trajectory Prediction, Vessel-Specific POLARIS Ice Risk Assessment, "
         "Time-Dependent A* Navigation, and Multi-Objective Pareto Analysis.\n\n"
-        "**Developed as an SIH prototype addressing an MoES/NCPOR problem statement.**\n\n"
-        "⚠️ *RESEARCH PROTOTYPE — NOT CERTIFIED AS A SOLE NAVIGATIONAL SYSTEM*"
+        "**Independent Project 04 — Research & Hackathon Decision-Support Prototype**\n\n"
+        "ADVISORY RESEARCH PROTOTYPE — NOT CERTIFIED AS A SOLE NAVIGATIONAL SYSTEM"
     ),
     version="2.0.0"
 )
 
-# Global in-memory rate limiter (60 req/min default per client IP)
-rate_limiter = RateLimiter(max_requests=120, window_seconds=60)
+# Global in-memory rate limiter
+rate_limiter = RateLimiter(max_requests=180, window_seconds=60)
+
+# Ephemeral runtime state for data mode & alert acknowledgments (safe for serverless)
+_RUNTIME_STATE: Dict[str, Any] = {
+    "data_mode": os.getenv("DATA_MODE", "demo").upper(),
+    "last_sync": datetime.utcnow().isoformat() + "Z",
+    "acknowledged_alerts": set()
+}
 
 # CORS middleware configuration
 origins = os.getenv("CORS_ORIGINS", "*").split(",")
@@ -77,14 +87,14 @@ app.include_router(ai.router)
 
 # Data Models
 class MissionCreate(BaseModel):
-    name: str = "Antarctic Research Mission Alpha"
-    description: str = "MoES/NCPOR 44th Indian Scientific Expedition to Antarctica"
+    name: str = Field(default="Antarctic Research Mission Alpha", min_length=2, max_length=150)
+    description: str = "Antarctic Scientific Supply Passage (Demo Expedition)"
     start_port: str = "Sub-Antarctic Gateway (-58.5°S, 10.5°E)"
-    start_lat: float = -58.5
-    start_lon: float = 10.5
+    start_lat: float = Field(default=-58.5, ge=-90.0, le=90.0)
+    start_lon: float = Field(default=10.5, ge=-180.0, le=180.0)
     destination_name: str = "Maitri Research Station"
-    dest_lat: float = -70.767
-    dest_lon: float = 11.731
+    dest_lat: float = Field(default=-70.767, ge=-90.0, le=90.0)
+    dest_lon: float = Field(default=11.731, ge=-180.0, le=180.0)
 
 
 class PolarisRequest(BaseModel):
@@ -97,14 +107,21 @@ class PolarisRequest(BaseModel):
 
 
 class FuelLindqvistRequest(BaseModel):
-    distance_nm: float = 100.0
-    speed_knots: float = 12.0
-    ice_concentration: float = 0.5
-    ice_thickness_m: float = 0.8
+    distance_nm: float = Field(default=100.0, ge=0.0)
+    speed_knots: float = Field(default=12.0, gt=0.0, le=30.0)
+    ice_concentration: float = Field(default=0.5, ge=0.0, le=1.0)
+    ice_thickness_m: float = Field(default=0.8, ge=0.0, le=10.0)
     vessel_profile: Optional[Dict[str, Any]] = None
 
 
+class DataModeUpdate(BaseModel):
+    mode: Literal["DEMO", "CACHED", "LIVE", "demo", "cached", "live"]
+
+
 PUBLIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public")
+ASSETS_DIR = os.path.join(PUBLIC_DIR, "assets")
+if os.path.exists(ASSETS_DIR):
+    app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 if os.path.exists(PUBLIC_DIR):
     app.mount("/static", StaticFiles(directory=PUBLIC_DIR), name="static")
 
@@ -113,56 +130,136 @@ if os.path.exists(PUBLIC_DIR):
 def root(request: Request):
     accept = request.headers.get("accept", "")
     index_file = os.path.join(PUBLIC_DIR, "index.html")
-    # If accessed by browser, serve the interactive web application
     if ("text/html" in accept or "*/*" in accept) and os.path.exists(index_file):
         return FileResponse(index_file)
     return {
-        "system": "POLAR NAVIGATOR AI",
-        "organization": "Ministry of Earth Sciences (MoES) / NCPOR",
-        "theme": "Transportation & Logistics",
+        "system": "CRYOVANTA AI",
+        "identity": "CRYOVANTA — Polar Intelligence Systems",
+        "tagline": "Navigate Beyond the Frozen Frontier.",
+        "project_number": "Independent Project 04",
         "status": "OPERATIONAL",
         "documentation": "/docs",
-        "dashboard": "/",
-        "compliance": "Developed as an SIH prototype addressing an MoES/NCPOR problem statement. Not certified for sole navigation."
+        "dashboard": "/dashboard",
+        "compliance": "Research & hackathon decision-support prototype. Not certified for sole navigation."
     }
 
 
 @app.get("/dashboard", tags=["System"])
 def dashboard():
-    """Serves the main Antarctic Decision Support Dashboard."""
+    """Serves the CRYOVANTA AI Polar Intelligence Platform."""
     index_file = os.path.join(PUBLIC_DIR, "index.html")
     if os.path.exists(index_file):
         return FileResponse(index_file)
-    return HTMLResponse("<h1>POLAR NAVIGATOR AI Dashboard</h1><p>Mission Control Ready.</p>")
+    return HTMLResponse("<h1>CRYOVANTA AI</h1><p>Polar Intelligence Systems Ready.</p>")
+
+
+@app.get("/favicon.svg", tags=["System"], include_in_schema=False)
+def favicon_svg():
+    fav = os.path.join(PUBLIC_DIR, "favicon.svg")
+    if os.path.exists(fav):
+        return FileResponse(fav, media_type="image/svg+xml")
+    raise HTTPException(status_code=404, detail="Favicon not found")
+
+
+@app.get("/sw.js", tags=["System"], include_in_schema=False)
+def service_worker():
+    sw = os.path.join(PUBLIC_DIR, "sw.js")
+    if os.path.exists(sw):
+        return FileResponse(sw, media_type="application/javascript")
+    raise HTTPException(status_code=404, detail="Service worker not found")
+
+
+@app.get("/manifest.json", tags=["System"], include_in_schema=False)
+def web_manifest():
+    mf = os.path.join(PUBLIC_DIR, "manifest.json")
+    if os.path.exists(mf):
+        return FileResponse(mf, media_type="application/json")
+    raise HTTPException(status_code=404, detail="Manifest not found")
 
 
 @app.get("/api/health", tags=["System"])
 def health_check():
-    """System health check endpoint (Step 4 standard)."""
+    """System health check endpoint."""
     env_str = "vercel" if (os.getenv("VERCEL") or os.getenv("VERCEL_ENVIRONMENT")) else "local"
     return {
         "status": "ok",
+        "brand": "CRYOVANTA AI",
         "service": "polar-navigator-ai",
-        "mode": os.getenv("DATA_MODE", "demo"),
+        "version": "2.0.0",
+        "mode": _RUNTIME_STATE["data_mode"].lower(),
         "environment": env_str
     }
 
 
 @app.get("/api/status", tags=["System"])
 def system_status():
-    """Application status overview endpoint (Step 25 standard)."""
+    """Application status overview endpoint."""
     is_serverless = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENVIRONMENT"))
-    data_mode = os.getenv("DATA_MODE", "demo").upper()
     db_status = "CONNECTED" if is_db_connected() else "NOT_CONFIGURED"
+    has_live_creds = any([
+        os.getenv("CDS_API_KEY", "").strip(),
+        os.getenv("COPERNICUS_MARINE_USERNAME", "").strip(),
+        os.getenv("NASA_EARTHDATA_TOKEN", "").strip(),
+        os.getenv("OPENWEATHER_API_KEY", "").strip()
+    ])
 
     return {
         "success": True,
+        "brand": "CRYOVANTA AI",
         "api": "OK",
-        "data_provider": data_mode,
+        "data_provider": _RUNTIME_STATE["data_mode"],
+        "live_credentials_configured": has_live_creds,
         "database": db_status,
         "ml": "AVAILABLE",
         "environment": "VERCEL" if is_serverless else "LOCAL",
+        "last_sync": _RUNTIME_STATE["last_sync"],
         "timestamp": datetime.utcnow().isoformat() + "Z"
+    }
+
+
+@app.get("/api/data-mode", tags=["System"])
+def get_data_mode():
+    """Returns current explicit data mode (DEMO, CACHED, LIVE) and live credential status."""
+    has_live = any([
+        os.getenv("CDS_API_KEY", "").strip(),
+        os.getenv("COPERNICUS_MARINE_USERNAME", "").strip(),
+        os.getenv("NASA_EARTHDATA_TOKEN", "").strip(),
+        os.getenv("OPENWEATHER_API_KEY", "").strip()
+    ])
+    return {
+        "mode": _RUNTIME_STATE["data_mode"],
+        "live_available": has_live,
+        "last_sync": _RUNTIME_STATE["last_sync"],
+        "note": "Never mislabels cached/demo data as LIVE."
+    }
+
+
+@app.post("/api/data-mode", tags=["System"])
+def set_data_mode(payload: DataModeUpdate):
+    """Switches data mode explicitly; refuses to report LIVE if live credentials are absent."""
+    req_mode = payload.mode.upper()
+    has_live = any([
+        os.getenv("CDS_API_KEY", "").strip(),
+        os.getenv("COPERNICUS_MARINE_USERNAME", "").strip(),
+        os.getenv("NASA_EARTHDATA_TOKEN", "").strip(),
+        os.getenv("OPENWEATHER_API_KEY", "").strip()
+    ])
+    if req_mode == "LIVE" and not has_live:
+        _RUNTIME_STATE["data_mode"] = "CACHED"
+        return {
+            "success": False,
+            "mode": "CACHED",
+            "requested_mode": "LIVE",
+            "live_available": False,
+            "message": "External live provider credentials are not configured. Switched to CACHED mode transparently instead of mislabeling demo data as LIVE."
+        }
+    _RUNTIME_STATE["data_mode"] = req_mode
+    _RUNTIME_STATE["last_sync"] = datetime.utcnow().isoformat() + "Z"
+    return {
+        "success": True,
+        "mode": req_mode,
+        "live_available": has_live,
+        "last_sync": _RUNTIME_STATE["last_sync"]
     }
 
 
@@ -172,6 +269,7 @@ def list_data_sources():
     datasets = registry.list_datasets()
     return {
         "success": True,
+        "data_mode": _RUNTIME_STATE["data_mode"],
         "count": len(datasets),
         "data_sources": [ds.dict() if hasattr(ds, "dict") else ds.model_dump() for ds in datasets]
     }
@@ -182,9 +280,32 @@ def list_model_metrics():
     """Returns ML model baseline comparisons and backtesting metrics."""
     return {
         "success": True,
+        "validation_method": "Chronological split (Days 1-15 train, Days 16-26 held-out future validation)",
         "sea_ice_baselines": sea_ice_forecaster.evaluate_against_baselines(),
         "iceberg_backtest": iceberg_trajectory_model.backtest_trajectory(),
         "models": [m.dict() if hasattr(m, "dict") else m.model_dump() for m in registry.list_models()]
+    }
+
+
+@app.get("/api/stations", tags=["Geospatial"])
+def list_antarctic_stations():
+    """Returns validated Antarctic research station reference coordinates."""
+    return {
+        "status": "success",
+        "count": len(ANTARCTIC_STATIONS),
+        "stations": ANTARCTIC_STATIONS
+    }
+
+
+@app.get("/api/vessel", tags=["Vessel"])
+def get_vessel_telemetry():
+    """Returns simulated vessel digital twin telemetry."""
+    vessel = dict(DEFAULT_VESSEL)
+    vessel["timestamp"] = datetime.utcnow().isoformat() + "Z"
+    return {
+        "status": "success",
+        "telemetry_label": "SIMULATED VESSEL TELEMETRY",
+        "vessel": vessel
     }
 
 
@@ -194,22 +315,22 @@ def readiness_check():
     db_ready = is_db_connected()
     return {
         "ready": True,
+        "brand": "CRYOVANTA AI",
         "database": "ready" if db_ready else "not_configured_demo_fallback",
         "providers": {
-            "nsidc": "available",
-            "era5": "available",
-            "cmems": "available",
-            "icebergs": "available"
+            "nsidc": "demo_ready",
+            "era5": "demo_ready",
+            "cmems": "demo_ready",
+            "icebergs": "demo_ready"
         },
         "models": {
-            "sea_ice_rf": "loaded",
+            "sea_ice_gbr": "loaded",
             "monte_carlo_trajectory": "ready",
             "polaris_engine": "ready",
             "lindqvist_fuel": "ready"
         },
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.utcnow().isoformat() + "Z"
     }
-
 
 
 @app.post("/api/polaris", tags=["Risk & Compliance"])
@@ -225,9 +346,9 @@ def get_pareto_routes():
     candidates = [
         all_routes["recommended"],
         all_routes["fastest"],
-        all_routes["fuel_efficient"]
+        all_routes["fuel_efficient"],
+        all_routes["alternative"]
     ]
-    # Standardize keys for Pareto solver
     norm_candidates = []
     for r in candidates:
         norm_candidates.append({
@@ -235,6 +356,7 @@ def get_pareto_routes():
             "risk_score": r["average_risk_score"],
             "fuel_tonnes": r["estimated_fuel_mt"],
             "transit_time_hours": r["estimated_duration_hours"],
+            "distance_nm": r["total_distance_nm"],
             "raw_route": r
         })
     return ParetoFrontier.compute_pareto_front(norm_candidates)
@@ -254,31 +376,31 @@ def get_route_sensitivity(w_risk: float = 0.4, w_fuel: float = 0.3, w_time: floa
 
 @app.get("/api/routing/export/rtz", tags=["Routing"])
 def export_route_rtz(route_type: str = "recommended"):
-    """Exports route as IEC 61174 Edition 4 RTZ XML for ECDIS systems."""
+    """Exports route as IEC 61174 Edition 4 RTZ XML (research prototype output)."""
     all_routes = route_optimizer.generate_all_routes()
     sel_route = all_routes.get(route_type, all_routes["recommended"])
-    waypoints = [(wp["lat"], wp["lon"]) for wp in sel_route["waypoints"]]
+    waypoints = [(wp["latitude"], wp["longitude"]) for wp in sel_route["waypoints"]]
     xml_content = MaritimeRouteExporter.export_rtz(sel_route["route_name"], waypoints)
 
     return Response(
         content=xml_content,
         media_type="application/xml",
-        headers={"Content-Disposition": f"attachment; filename={route_type}_route.rtz"}
+        headers={"Content-Disposition": f"attachment; filename=cryovanta_{route_type}_prototype.rtz"}
     )
 
 
 @app.get("/api/routing/export/gpx", tags=["Routing"])
 def export_route_gpx(route_type: str = "recommended"):
-    """Exports route as standard GPX format for GPS and GIS."""
+    """Exports route as standard GPX format (research prototype output)."""
     all_routes = route_optimizer.generate_all_routes()
     sel_route = all_routes.get(route_type, all_routes["recommended"])
-    waypoints = [(wp["lat"], wp["lon"]) for wp in sel_route["waypoints"]]
+    waypoints = [(wp["latitude"], wp["longitude"]) for wp in sel_route["waypoints"]]
     gpx_content = MaritimeRouteExporter.export_gpx(sel_route["route_name"], waypoints)
 
     return Response(
         content=gpx_content,
         media_type="application/gpx+xml",
-        headers={"Content-Disposition": f"attachment; filename={route_type}_route.gpx"}
+        headers={"Content-Disposition": f"attachment; filename=cryovanta_{route_type}_prototype.gpx"}
     )
 
 
@@ -295,7 +417,7 @@ def calculate_fuel_burn(req: FuelLindqvistRequest):
 
 
 @app.get("/api/icebergs/monte-carlo/{iceberg_id}", tags=["Icebergs"])
-def get_monte_carlo_trajectory(iceberg_id: str, num_simulations: int = 100, hours: int = 72):
+def get_monte_carlo_trajectory(iceberg_id: str, num_simulations: int = Query(default=100, ge=20, le=500), hours: int = Query(default=72, ge=6, le=168)):
     """Generates 50% and 90% probability corridors via Monte Carlo simulation."""
     return iceberg_trajectory_model.run_monte_carlo_ensemble(
         iceberg_id=iceberg_id,
@@ -306,38 +428,93 @@ def get_monte_carlo_trajectory(iceberg_id: str, num_simulations: int = 100, hour
 
 @app.get("/api/alerts", tags=["Alerts"])
 def get_alerts():
-    """Active navigational risk alerts."""
-    now = datetime.utcnow().isoformat()
+    """Active navigational risk and system intelligence alerts (research prototype advisories)."""
+    now = datetime.utcnow().isoformat() + "Z"
+    alerts = [
+        {
+            "id": "ALT-001",
+            "severity": "Critical",
+            "priority": "HIGH PRIORITY",
+            "type": "ICEBERG HAZARD CORRIDOR",
+            "title": "Iceberg ICE-042 Projected Route Intersection",
+            "message": (
+                "Iceberg ICE-042 (Large Tabular, est. mass ~2.1M MT) is modeled to drift westward "
+                "across the approach corridor within 11 hours. Modeled CPA: 14.8 km."
+            ),
+            "metric": "CPA 14.8 km (< 15 km threshold)",
+            "source": "PhysicsInformed-Drift-v2.1 (DEMO)",
+            "region": "Queen Maud Land Approach (-64.4°S, 10.9°E)",
+            "recommended_human_review": "Bridge ice-pilot officer should verify radar track and evaluate eastern bypass route.",
+            "action": "Recalculate route and maintain minimum 15 km CPA clearance.",
+            "acknowledged": "ALT-001" in _RUNTIME_STATE["acknowledged_alerts"],
+            "triggered_at": now
+        },
+        {
+            "id": "ALT-002",
+            "severity": "Elevated",
+            "priority": "MEDIUM PRIORITY",
+            "type": "SEA-ICE COMPRESSION",
+            "title": "Pack-Ice Consolidation Advisory",
+            "message": (
+                "Concentrations exceeding 65% modeled between -66.5°S and -68.0°S. "
+                "Southerly katabatic winds may increase ice ridge pressure."
+            ),
+            "metric": "SIC > 65% (-66.5°S to -68.0°S)",
+            "source": "GradientBoosting-SeaIce-v2.0 (DEMO)",
+            "region": "Maitri Coastal Approach",
+            "recommended_human_review": "Review PC4 speed limits and check satellite SAR lead imagery.",
+            "action": "Reduce vessel speed to 8.5 knots upon entry; monitor lead openings.",
+            "acknowledged": "ALT-002" in _RUNTIME_STATE["acknowledged_alerts"],
+            "triggered_at": now
+        },
+        {
+            "id": "ALT-003",
+            "severity": "Advisory",
+            "priority": "ADVISORY",
+            "type": "WEATHER DETERIORATION",
+            "title": "Katabatic Outflow Gust Forecast",
+            "message": (
+                "Southern Ocean wind speeds modeled up to 32 kts near coastal ice shelf margin with air temperature -16.4°C."
+            ),
+            "metric": "Wind 32 kts | Temp -16.4°C",
+            "source": "ERA5 Demo Grid",
+            "region": "Schirmacher Oasis Margin (-70.7°S)",
+            "recommended_human_review": "Monitor superstructure icing rate and visibility.",
+            "action": "Activate deck de-icing checks and infrared watch.",
+            "acknowledged": "ALT-003" in _RUNTIME_STATE["acknowledged_alerts"],
+            "triggered_at": now
+        },
+        {
+            "id": "ALT-004",
+            "severity": "Informational",
+            "priority": "INFO",
+            "type": "DATA PROVIDER STATUS",
+            "title": "Operating in Deterministic DEMO Data Mode",
+            "message": (
+                "External satellite/reanalysis API credentials are not configured; datasets represent deterministic research demonstrations."
+            ),
+            "metric": f"Mode: {_RUNTIME_STATE['data_mode']}",
+            "source": "CRYOVANTA Data Registry",
+            "region": "Global System",
+            "recommended_human_review": "Configure CDS_API_KEY / NASA_EARTHDATA_TOKEN for live feeds.",
+            "action": "Do not treat demo datasets as live maritime observations.",
+            "acknowledged": "ALT-004" in _RUNTIME_STATE["acknowledged_alerts"],
+            "triggered_at": now
+        }
+    ]
     return {
         "status": "success",
-        "active_alerts_count": 2,
-        "alerts": [
-            {
-                "id": "ALT-001",
-                "priority": "HIGH PRIORITY",
-                "type": "ICEBERG HAZARD CORRIDOR",
-                "title": "Iceberg ICE-042 Projected Route Intersection",
-                "message": (
-                    "Iceberg ICE-042 (Large Tabular, mass ~2.1M MT) is predicted to drift westward "
-                    "across the approach corridor within 11 hours. Projected CPA: 14.8 km."
-                ),
-                "action": "Recalculate route and maintain minimum 15 km CPA clearance.",
-                "triggered_at": now
-            },
-            {
-                "id": "ALT-002",
-                "priority": "MEDIUM PRIORITY",
-                "type": "SEA-ICE COMPRESSION",
-                "title": "Pack-Ice Consolidation Warning",
-                "message": (
-                    "Concentrations exceeding 65% detected between -66.5°S and -68.0°S. "
-                    "Southerly katabatic winds may increase ice ridge pressure."
-                ),
-                "action": "Reduce vessel speed to 8.5 knots upon entry; monitor lead openings.",
-                "triggered_at": now
-            }
-        ]
+        "disclaimer": "Research prototype advisories only — not certified emergency navigation warnings.",
+        "active_alerts_count": len([a for a in alerts if not a["acknowledged"]]),
+        "alerts": alerts
     }
+
+
+@app.post("/api/alerts/{alert_id}/acknowledge", tags=["Alerts"])
+def acknowledge_alert(alert_id: str):
+    """Marks an alert as acknowledged in runtime state."""
+    _RUNTIME_STATE["acknowledged_alerts"].add(alert_id)
+    return {"status": "success", "alert_id": alert_id, "acknowledged": True}
 
 
 @app.post("/api/missions", tags=["Missions"])
@@ -392,7 +569,7 @@ def get_mission_by_id(mission_id: int, db: Session = Depends(get_db)):
                 "mission": {
                     "id": 1,
                     "name": "Antarctic Research Mission Alpha",
-                    "description": "MoES/NCPOR 44th Indian Scientific Expedition to Antarctica",
+                    "description": "Antarctic Scientific Expedition Supply Passage (Demo)",
                     "start_port": "Sub-Antarctic Gateway (-58.5°S, 10.5°E)",
                     "start_lat": -58.5,
                     "start_lon": 10.5,
@@ -409,9 +586,8 @@ def get_mission_by_id(mission_id: int, db: Session = Depends(get_db)):
 
 @app.get("/api/report/export", tags=["Reports"])
 def export_mission_report():
-    """Generates and downloads a complete Antarctic Navigation Decision Support PDF report."""
-    import tempfile
-    output_pdf = os.path.join(tempfile.gettempdir(), "Antarctic_Mission_Navigation_Report.pdf")
+    """Generates and downloads a complete CRYOVANTA AI Decision Support PDF report."""
+    output_pdf = os.path.join(tempfile.gettempdir(), "CRYOVANTA_AI_Mission_Report.pdf")
     pdf_path = generate_mission_pdf(output_pdf)
 
     with open(pdf_path, "rb") as f:
@@ -420,5 +596,47 @@ def export_mission_report():
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": "attachment; filename=Antarctic_Mission_Navigation_Report.pdf"}
+        headers={"Content-Disposition": "attachment; filename=CRYOVANTA_AI_Mission_Report.pdf"}
+    )
+
+
+@app.get("/api/report/export/csv", tags=["Reports"])
+def export_scientific_csv():
+    """Exports recommended route waypoints and environmental telemetry as CSV."""
+    routes = route_optimizer.generate_all_routes()
+    rec = routes["recommended"]
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["seq", "node_id", "latitude", "longitude", "ice_concentration_pct", "risk_score", "cumulative_dist_nm", "eta_hours", "note"])
+    for wp in rec["waypoints"]:
+        writer.writerow([
+            wp["seq"], wp["node_id"], wp["latitude"], wp["longitude"],
+            wp["ice_concentration_pct"], wp["risk_score"], wp["cumulative_dist_nm"], wp["eta_hours"],
+            "CRYOVANTA AI Research Prototype — Not Certified for Navigation"
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=cryovanta_route_telemetry.csv"}
+    )
+
+
+@app.get("/api/report/export/json", tags=["Reports"])
+def export_mission_json():
+    """Exports complete mission intelligence payload as JSON."""
+    routes = route_optimizer.generate_all_routes()
+    payload = {
+        "system": "CRYOVANTA AI — Polar Intelligence Systems",
+        "project_number": "Independent Project 04",
+        "data_mode": _RUNTIME_STATE["data_mode"],
+        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "disclaimer": "Research & hackathon decision-support prototype. Not certified for sole navigation.",
+        "vessel": DEFAULT_VESSEL,
+        "routes": routes,
+        "model_metrics": sea_ice_forecaster.evaluate_against_baselines()
+    }
+    return Response(
+        content=json.dumps(payload, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=cryovanta_mission_bundle.json"}
     )

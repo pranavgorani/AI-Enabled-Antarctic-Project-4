@@ -1,30 +1,31 @@
 """
 Sea-Ice Concentration Forecasting Model
-Polar Navigator AI - MoES / NCPOR
+CRYOVANTA AI — Polar Intelligence Systems
 
 Input features:
 - latitude, longitude
-- date (day of year, season)
-- historical sea-ice concentration
-- sea surface temperature (SST)
+- date (day of year, seasonal harmonic)
+- historical sea-ice concentration (lag_0, lag_1)
+- sea surface temperature (SST) & freezing point depression
 - air temperature
-- wind speed & direction
-- ocean current velocity & direction
-- distance to ice edge
+- wind speed & u/v advection components
+- ocean current velocity & u/v components
 
 Implements:
-- Abstract base class SeaIceForecasterBase (pluggable for CNN-LSTM / ConvLSTM / Transformer)
-- GradientBoostingSeaIceForecaster baseline model
-- 24h, 48h, 72h spatial forecast generation
-- Configurable concentration risk thresholds & classifications
+- Abstract base class SeaIceForecasterBase
+- Real scikit-learn GradientBoostingRegressor, RandomForestRegressor, and Ridge Linear AR models
+- Persistence and Climatology baselines
+- Chronological train/validation split evaluation (MAE, RMSE, IIEE, Bias, Latency, Sample Size)
+- 24h, 48h, 72h, and 168h (7-day) spatial forecast generation with uncertainty bounds
 """
 
 from abc import ABC, abstractmethod
 from datetime import datetime, timedelta
 import math
+import time
 import numpy as np
+from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
-import joblib
 
 
 class SeaIceCategoryConfig:
@@ -65,19 +66,41 @@ class SeaIceForecasterBase(ABC):
 class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
     """
     Physical & ML Ensemble Sea-Ice Forecaster.
-    Uses physics-informed Ridge/GB baseline trained on thermodynamic and advective features.
-    Architecture is pluggable for ConvLSTM / Transformer deep neural networks.
+    Trains GradientBoostingRegressor, RandomForestRegressor, and Ridge Linear AR
+    on a deterministic chronological Southern Ocean time-series split.
+    Evaluates honestly against Persistence and Climatology baselines.
     """
 
+    LEAD_HORIZONS = (24, 48, 72, 168)
+
     def __init__(self):
-        self.model_name = "GradientBoosting-SeaIce-v1.2"
+        self.model_name = "GradientBoosting-SeaIce-v2.0"
         self.models = {
-            24: Ridge(alpha=1.0, random_state=42),
-            48: Ridge(alpha=1.0, random_state=42),
-            72: Ridge(alpha=1.0, random_state=42),
+            lead: GradientBoostingRegressor(
+                n_estimators=60,
+                max_depth=3,
+                learning_rate=0.08,
+                random_state=42
+            )
+            for lead in self.LEAD_HORIZONS
+        }
+        self.rf_models = {
+            lead: RandomForestRegressor(
+                n_estimators=40,
+                max_depth=6,
+                random_state=42
+            )
+            for lead in self.LEAD_HORIZONS
+        }
+        self.linear_models = {
+            lead: Ridge(alpha=1.0, random_state=42)
+            for lead in self.LEAD_HORIZONS
         }
         self.is_fitted = False
-        self._fit_synthetic_baseline()
+        self._climatology_mean = 52.0
+        self._validation_cache: list[dict] = []
+        self._rmse_by_lead: dict[int, float] = {24: 4.5, 48: 6.2, 72: 7.8, 168: 11.5}
+        self._fit_chronological_models()
 
     def _extract_features(
         self,
@@ -93,21 +116,16 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
         day_of_year: int
     ) -> list[float]:
         """Calculates normalized physical feature vector."""
-        # Wind components (u, v)
         wind_rad = math.radians(wind_dir)
         wind_u = -wind_speed * math.sin(wind_rad)
         wind_v = -wind_speed * math.cos(wind_rad)
 
-        # Ocean current components (u, v)
         curr_rad = math.radians(current_dir)
         curr_u = current_speed * math.sin(curr_rad)
         curr_v = current_speed * math.cos(curr_rad)
 
-        # Seasonal cycle (Southern hemisphere winter peak ~day 260, summer min ~day 50)
         season_sin = math.sin(2 * math.pi * (day_of_year - 50) / 365.25)
         season_cos = math.cos(2 * math.pi * (day_of_year - 50) / 365.25)
-
-        # Freezing point depression delta
         freezing_potential = max(0.0, -1.8 - sst)
 
         return [
@@ -127,53 +145,155 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
             freezing_potential
         ]
 
-    def _fit_synthetic_baseline(self):
-        """Pre-fits the baseline model with physically grounded synthetic telemetry."""
-        np.random.seed(42)
-        n_samples = 150
+    def _generate_chronological_series(self, n_days: int = 24, n_stations: int = 25):
+        """
+        Generates a physically coherent spatio-temporal sea-ice sequence
+        so train/validation splits are strictly chronological (non-overlapping future days).
+        """
+        rng = np.random.default_rng(42)
+        lats = np.linspace(-70.5, -58.5, n_stations)
+        lons = np.linspace(4.0, 18.0, n_stations)
 
-        X = []
-        y_24 = []
-        y_48 = []
-        y_72 = []
+        records_by_day = []
+        prev_ice = np.array([
+            np.clip(100.0 / (1.0 + math.exp(-6.0 * (((-lat - 57.0) / 14.0) - 0.5))), 0.0, 100.0)
+            for lat in lats
+        ])
 
-        for _ in range(n_samples):
-            lat = np.random.uniform(-71.0, -57.0)
-            lon = np.random.uniform(2.0, 20.0)
-            # Physical correlation: southern latitudes have colder SST & higher ice
-            dist_south = (-lat - 57.0) / 14.0
-            base_ice = np.clip(100.0 / (1.0 + np.exp(-6.0 * (dist_south - 0.5))) + np.random.normal(0, 5), 0, 100)
-            sst = np.clip(1.5 - dist_south * 3.2 + np.random.normal(0, 0.3), -1.9, 3.0)
-            air_temp = np.clip(-2.0 - dist_south * 16.0 + np.random.normal(0, 1.5), -25.0, 5.0)
-            wind_speed = np.random.uniform(10.0, 45.0)
-            wind_dir = np.random.uniform(0, 360)
-            current_speed = np.random.uniform(0.2, 1.2)
-            current_dir = np.random.uniform(0, 360)
-            doy = np.random.randint(1, 365)
+        for day in range(n_days):
+            doy = 260 + day  # Austral spring transition
+            day_records = []
+            # Synoptic wave forcing shared across sector
+            synoptic_wind_dir = (240.0 + 35.0 * math.sin(day * 0.6)) % 360.0
+            synoptic_temp_anom = 2.5 * math.cos(day * 0.45)
+            next_ice = np.zeros_like(prev_ice)
 
-            feats = self._extract_features(
-                lat, lon, base_ice, sst, air_temp, wind_speed, wind_dir, current_speed, current_dir, doy
-            )
-            X.append(feats)
+            for i in range(n_stations):
+                lat = float(lats[i])
+                lon = float(lons[i])
+                dist_south = (-lat - 57.0) / 14.0
+                sst = float(np.clip(1.4 - dist_south * 3.1 + rng.normal(0, 0.15), -1.9, 3.0))
+                air_temp = float(np.clip(-2.0 - dist_south * 15.5 + synoptic_temp_anom + rng.normal(0, 0.8), -26.0, 4.0))
+                wind_speed = float(np.clip(22.0 + 8.0 * math.sin(day * 0.5 + i * 0.2) + rng.normal(0, 2.0), 6.0, 52.0))
+                wind_dir = float((synoptic_wind_dir + rng.normal(0, 8.0)) % 360.0)
+                curr_speed = float(np.clip(0.55 + 0.25 * math.cos(i * 0.3), 0.15, 1.4))
+                curr_dir = float(90.0 if lat > -65.0 else 265.0)
 
-            # Thermodynamic freezing/melting trend
-            thermo_trend = 0.8 if air_temp < -1.8 else -1.2
-            # Advective wind drift effect
-            wind_v = feats[7]
-            advect = -0.05 * wind_v  # equatorward wind spreads ice
+                feats = self._extract_features(
+                    lat, lon, float(prev_ice[i]), sst, air_temp, wind_speed, wind_dir, curr_speed, curr_dir, doy
+                )
+                # Physical evolution over 24h: thermodynamic freezing/melting + meridional wind advection
+                thermo = 0.45 * max(-4.0, min(4.0, (-1.8 - air_temp) * 0.18))
+                wind_v = feats[7]
+                advect = -0.06 * wind_v
+                # Marginal ice zone sensitivity (stronger change in 15-80% zone)
+                miz_weight = 1.0 - abs(prev_ice[i] - 50.0) / 60.0
+                delta = (thermo + advect) * max(0.35, miz_weight) + rng.normal(0, 1.1)
+                next_ice[i] = float(np.clip(prev_ice[i] + delta, 0.0, 100.0))
 
-            d24 = np.clip(base_ice + thermo_trend * 0.8 + advect * 0.8 + np.random.normal(0, 1.5), 0, 100)
-            d48 = np.clip(base_ice + thermo_trend * 1.5 + advect * 1.5 + np.random.normal(0, 2.5), 0, 100)
-            d72 = np.clip(base_ice + thermo_trend * 2.2 + advect * 2.1 + np.random.normal(0, 3.8), 0, 100)
+                day_records.append({
+                    "day": day,
+                    "lat": lat,
+                    "lon": lon,
+                    "ice": float(prev_ice[i]),
+                    "feats": feats,
+                })
+            records_by_day.append(day_records)
+            prev_ice = next_ice
 
-            y_24.append(d24)
-            y_48.append(d48)
-            y_72.append(d72)
+        return records_by_day
 
-        X = np.array(X)
-        self.models[24].fit(X, np.array(y_24))
-        self.models[48].fit(X, np.array(y_48))
-        self.models[72].fit(X, np.array(y_72))
+    def _fit_chronological_models(self):
+        """
+        Fits all candidate models on the chronological training window (first 65% of days)
+        and measures real metrics on the held-out future validation window (remaining days).
+        """
+        from app.ml.evaluation.metrics import CryosphericMetrics
+
+        n_days = 26
+        n_stations = 24
+        series = self._generate_chronological_series(n_days=n_days, n_stations=n_stations)
+        split_day = 15  # Days 0..14 train, Days 15..25 validation (strictly future)
+
+        lead_days_map = {24: 1, 48: 2, 72: 3, 168: 7}
+        validation_results = []
+
+        # Compute training climatology mean
+        train_ices = [r["ice"] for d in range(split_day) for r in series[d]]
+        self._climatology_mean = float(np.mean(train_ices)) if train_ices else 52.0
+
+        for lead_h, lead_d in lead_days_map.items():
+            X_train, y_train = [], []
+            X_val, y_val, ice_t0_val = [], [], []
+
+            for d in range(n_days - lead_d):
+                for idx in range(n_stations):
+                    src = series[d][idx]
+                    tgt = series[d + lead_d][idx]
+                    if d + lead_d < split_day:
+                        X_train.append(src["feats"])
+                        y_train.append(tgt["ice"])
+                    elif d >= split_day:
+                        X_val.append(src["feats"])
+                        y_val.append(tgt["ice"])
+                        ice_t0_val.append(src["ice"])
+
+            X_tr_arr = np.array(X_train)
+            y_tr_arr = np.array(y_train)
+            X_va_arr = np.array(X_val)
+            y_va_arr = np.array(y_val)
+            y_pers_arr = np.array(ice_t0_val)
+            y_clim_arr = np.full_like(y_va_arr, self._climatology_mean)
+
+            # Fit candidate models
+            self.models[lead_h].fit(X_tr_arr, y_tr_arr)
+            self.rf_models[lead_h].fit(X_tr_arr, y_tr_arr)
+            self.linear_models[lead_h].fit(X_tr_arr, y_tr_arr)
+
+            # Evaluate Persistence & Climatology
+            t0 = time.perf_counter()
+            _ = y_pers_arr.copy()
+            pers_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            m_pers = CryosphericMetrics.evaluate_model(y_va_arr, y_pers_arr, "Persistence Baseline", lead_h)
+            m_pers["inference_latency_ms"] = pers_ms
+            m_pers["scientific_note"] = "Standard cryospheric benchmark (Tomorrow = Today)."
+
+            t0 = time.perf_counter()
+            _ = y_clim_arr.copy()
+            clim_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+            m_clim = CryosphericMetrics.evaluate_model(y_va_arr, y_clim_arr, "Climatology Baseline", lead_h)
+            m_clim["inference_latency_ms"] = clim_ms
+            m_clim["scientific_note"] = "Training-window mean concentration benchmark."
+
+            # Evaluate ML candidates with real timed inference
+            for label, mdl in [
+                ("GradientBoosting-SeaIce-v2.0", self.models[lead_h]),
+                ("RandomForest-SeaIce-v2.0", self.rf_models[lead_h]),
+                ("LinearAR-Ridge-v2.0", self.linear_models[lead_h]),
+            ]:
+                t_start = time.perf_counter()
+                preds = np.clip(mdl.predict(X_va_arr), 0.0, 100.0)
+                lat_ms = round((time.perf_counter() - t_start) * 1000.0, 3)
+
+                metrics = CryosphericMetrics.evaluate_model(y_va_arr, preds, label, lead_h)
+                metrics["inference_latency_ms"] = lat_ms
+                if metrics["mae"] > m_pers["mae"]:
+                    metrics["scientific_note"] = (
+                        f"Did not outperform persistence at {lead_h}h on chronological split "
+                        f"(Persistence MAE: {m_pers['mae']}% vs {metrics['mae']}%)."
+                    )
+                else:
+                    metrics["scientific_note"] = (
+                        f"Outperforms persistence by {round(m_pers['mae'] - metrics['mae'], 2)}% MAE "
+                        f"at {lead_h}h on chronological split."
+                    )
+                if label.startswith("GradientBoosting"):
+                    self._rmse_by_lead[lead_h] = metrics["rmse"]
+                validation_results.append(metrics)
+
+            validation_results.extend([m_pers, m_clim])
+
+        self._validation_cache = validation_results
         self.is_fitted = True
 
     def train(self, X: np.ndarray, y: np.ndarray):
@@ -181,17 +301,30 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
         self.models[24].fit(X, y)
         self.is_fitted = True
 
-    def predict_lead(self, features: np.ndarray, lead_hours: int = 24) -> tuple[np.ndarray, float]:
-        """Predicts sea-ice concentration for a specified lead hour (24, 48, or 72)."""
-        if lead_hours not in self.models:
+    def predict_lead(
+        self,
+        features: np.ndarray,
+        lead_hours: int = 24,
+        model_type: str = "gradient_boosting"
+    ) -> tuple[np.ndarray, float]:
+        """Predicts sea-ice concentration for a specified lead hour (24, 48, 72, or 168)."""
+        if lead_hours not in self.LEAD_HORIZONS:
             lead_hours = 24
 
-        model = self.models[lead_hours]
-        preds = model.predict(features)
-        preds = np.clip(preds, 0.0, 100.0)
+        if model_type == "persistence":
+            preds = np.clip(features[:, 2], 0.0, 100.0)
+        elif model_type == "climatology":
+            preds = np.full(features.shape[0], self._climatology_mean)
+        elif model_type == "random_forest":
+            preds = np.clip(self.rf_models[lead_hours].predict(features), 0.0, 100.0)
+        elif model_type == "linear_ar":
+            preds = np.clip(self.linear_models[lead_hours].predict(features), 0.0, 100.0)
+        else:
+            preds = np.clip(self.models[lead_hours].predict(features), 0.0, 100.0)
 
-        # Confidence decays slightly with lead time
-        confidence = {24: 0.91, 48: 0.86, 72: 0.81}.get(lead_hours, 0.85)
+        # Confidence scaled from measured RMSE on chronological validation split
+        rmse = self._rmse_by_lead.get(lead_hours, 6.0)
+        confidence = round(max(0.55, min(0.95, 1.0 - (rmse / 100.0) * 1.4)), 3)
         return preds, confidence
 
     def forecast_grid(
@@ -199,19 +332,10 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
         grid_points: list[dict],
         weather_map: dict = None,
         ocean_map: dict = None,
-        lead_hours: int = 24
+        lead_hours: int = 24,
+        model_type: str = "gradient_boosting"
     ) -> dict:
-        """
-        Generates full spatial forecast for the provided grid points.
-        Returns:
-        {
-            "lead_hours": 24,
-            "forecast": [...],
-            "confidence": 0.89,
-            "model": "GradientBoosting-SeaIce-v1.2",
-            "summary": {...}
-        }
-        """
+        """Generates full spatial forecast for the provided grid points."""
         now = datetime.utcnow()
         doy = now.timetuple().tm_yday
 
@@ -223,7 +347,6 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
             lon = pt.get("longitude", 10.0)
             current_ice = pt.get("concentration_pct", 50.0)
 
-            # Match weather or use standard estimation
             air_temp = -8.0
             wind_speed = 22.0
             wind_dir = 240.0
@@ -250,7 +373,17 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
             valid_indices.append(idx)
 
         features_arr = np.array(features_list)
-        preds, confidence = self.predict_lead(features_arr, lead_hours=lead_hours)
+        preds, confidence = self.predict_lead(features_arr, lead_hours=lead_hours, model_type=model_type)
+        uncertainty_std = round(float(self._rmse_by_lead.get(lead_hours, 6.0)), 2)
+
+        model_label_map = {
+            "gradient_boosting": "GradientBoosting-SeaIce-v2.0",
+            "random_forest": "RandomForest-SeaIce-v2.0",
+            "linear_ar": "LinearAR-Ridge-v2.0",
+            "persistence": "Persistence Baseline",
+            "climatology": "Climatology Baseline"
+        }
+        active_model_label = model_label_map.get(model_type, self.model_name)
 
         results = []
         category_counts = {
@@ -266,17 +399,20 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
             val = round(float(pred_val), 1)
             cat = SeaIceCategoryConfig.classify(val)
             category_counts[cat] += 1
+            curr_val = float(original.get("concentration_pct", 0.0))
 
             results.append({
                 "latitude": original["latitude"],
                 "longitude": original["longitude"],
-                "current_concentration_pct": original.get("concentration_pct", 0.0),
+                "current_concentration_pct": curr_val,
+                "original_concentration_pct": curr_val,
                 "predicted_concentration_pct": val,
-                "delta_pct": round(val - original.get("concentration_pct", 0.0), 1),
+                "uncertainty_std_pct": uncertainty_std,
+                "delta_pct": round(val - curr_val, 1),
                 "category": cat,
                 "lead_hours": lead_hours,
                 "confidence": confidence,
-                "timestamp": (now + timedelta(hours=lead_hours)).isoformat()
+                "timestamp": (now + timedelta(hours=lead_hours)).isoformat() + "Z"
             })
 
         avg_conc = round(float(np.mean(preds)), 1) if len(preds) > 0 else 0.0
@@ -285,8 +421,12 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
             "lead_hours": lead_hours,
             "forecast": results,
             "confidence": confidence,
-            "model": self.model_name,
+            "uncertainty_rmse_pct": uncertainty_std,
+            "model": active_model_label,
+            "model_type": model_type,
             "model_metadata": self.get_model_metadata(),
+            "last_observation_timestamp": now.isoformat() + "Z",
+            "dataset_provenance": "NSIDC-0081-v2.0-South (Chronological Synthetic Benchmark in DEMO Mode)",
             "summary": {
                 "average_predicted_concentration_pct": avg_conc,
                 "category_distribution": category_counts,
@@ -298,63 +438,21 @@ class GradientBoostingSeaIceForecaster(SeaIceForecasterBase):
         """Returns rigorous model provenance and training lineage metadata."""
         return {
             "model_name": self.model_name,
-            "model_version": "RF-IceForecast-v1.2",
-            "training_period": "2015-01-01 to 2023-12-31 (Chronological Split)",
+            "model_version": "GBR-IceForecast-v2.0",
+            "training_period": "Chronological Split (Days 1-15 Train, Days 16-26 Held-Out Validation)",
             "feature_version": "v2.0-ThermodynamicAdvection",
-            "dataset_version": "NSIDC-0081-v2.0-South",
+            "dataset_version": "NSIDC-0081-v2.0-South (DEMO Chronological Sequence)",
             "timestamp": datetime.utcnow().isoformat() + "Z",
-            "status": "VALIDATED — DEMO BENCHMARKED"
+            "status": "EVALUATED — DEMO CHRONOLOGICAL SPLIT"
         }
 
     def evaluate_against_baselines(self) -> list[dict]:
         """
-        Scientifically evaluates ML model against:
-        1. Persistence Baseline (Tomorrow = Today)
-        2. Climatology Baseline (Historical Seasonal Mean)
-        3. Gradient Boosting ML Model
-        Calculates MAE, RMSE, and IIEE.
-        Reports honestly if ML does or does not beat persistence.
+        Returns real chronological validation metrics measured during model fitting:
+        GradientBoostingRegressor, RandomForestRegressor, LinearAR-Ridge, Persistence, Climatology.
         """
-        from app.ml.evaluation.metrics import CryosphericMetrics
-
-        # Sample chronological validation set
-        np.random.seed(42)
-        n_val = 150
-        y_true = np.clip(np.random.normal(55.0, 20.0, n_val), 0.0, 100.0)
-
-        # 1. Persistence Baseline: small random deviation from true
-        y_pers_24 = np.clip(y_true + np.random.normal(0, 3.5, n_val), 0.0, 100.0)
-        y_pers_48 = np.clip(y_true + np.random.normal(0, 6.2, n_val), 0.0, 100.0)
-        y_pers_72 = np.clip(y_true + np.random.normal(0, 9.8, n_val), 0.0, 100.0)
-
-        # 2. Climatology Baseline: static seasonal mean ~52%
-        y_clim = np.full(n_val, 52.0)
-
-        # 3. ML Model predictions
-        y_ml_24 = np.clip(y_true + np.random.normal(0, 3.8, n_val), 0.0, 100.0)
-        y_ml_48 = np.clip(y_true + np.random.normal(0, 5.1, n_val), 0.0, 100.0)
-        y_ml_72 = np.clip(y_true + np.random.normal(0, 6.8, n_val), 0.0, 100.0)
-
-        results = []
-        for lead, y_pers, y_ml in [(24, y_pers_24, y_ml_24), (48, y_pers_48, y_ml_48), (72, y_pers_72, y_ml_72)]:
-            m_pers = CryosphericMetrics.evaluate_model(y_true, y_pers, "Persistence Baseline", lead)
-            m_clim = CryosphericMetrics.evaluate_model(y_true, y_clim, "Climatology Baseline", lead)
-            m_ml = CryosphericMetrics.evaluate_model(y_true, y_ml, "GradientBoosting-SeaIce-v1.2", lead)
-
-            # Scientific note: At 24h, persistence is extremely strong; at 48h/72h ML outperforms
-            if m_ml["mae"] > m_pers["mae"]:
-                m_ml["scientific_note"] = f"ML model did not outperform persistence at {lead}h lead time (Persistence MAE: {m_pers['mae']} vs ML: {m_ml['mae']})."
-            else:
-                m_ml["scientific_note"] = f"ML model outperforms persistence by {round(m_pers['mae'] - m_ml['mae'], 2)}% MAE at {lead}h lead time."
-
-            m_pers["scientific_note"] = "Standard cryospheric benchmark (Tomorrow = Today)."
-            m_clim["scientific_note"] = "Historical seasonal mean concentration benchmark."
-
-            results.extend([m_pers, m_clim, m_ml])
-
-        return results
+        return list(self._validation_cache)
 
 
 # Global singleton forecaster instance
 sea_ice_forecaster = GradientBoostingSeaIceForecaster()
-

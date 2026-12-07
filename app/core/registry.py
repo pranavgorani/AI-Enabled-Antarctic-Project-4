@@ -95,16 +95,16 @@ class ScientificRegistry:
             "sea_ice_rf": ModelMetadata(
                 model_id="sea_ice_rf",
                 model_name="GradientBoosting-SeaIce",
-                model_version="v1.2",
-                task="Sea-Ice Concentration Multi-Lead Forecasting (24h, 48h, 72h)",
-                training_period="2015-01-01 to 2023-12-31 (Chronological Split)",
+                model_version="v2.0",
+                task="Sea-Ice Concentration Multi-Lead Forecasting (24h, 48h, 72h, 168h)",
+                training_period="Chronological Split (Days 1-15 Train, Days 16-26 Validation)",
                 input_features=[
                     "latitude", "longitude", "lag_sea_ice_conc", "sst_c", "air_temp_c",
                     "wind_speed_kts", "wind_u", "wind_v", "current_speed_kts", "curr_u",
                     "curr_v", "season_sin", "season_cos", "freezing_potential"
                 ],
-                evaluation_metrics={"24h_MAE": 3.82, "24h_RMSE": 5.41, "24h_IIEE_km2": 42100},
-                architecture="GradientBoostingRegressor (n_estimators=70, max_depth=4)"
+                evaluation_metrics={"note": "See /api/model-metrics for live chronological validation results"},
+                architecture="GradientBoostingRegressor (n_estimators=60, max_depth=3) + RandomForest & Ridge AR comparison"
             ),
             "iceberg_drift_physics": ModelMetadata(
                 model_id="iceberg_drift_physics",
@@ -113,7 +113,7 @@ class ScientificRegistry:
                 task="Iceberg Trajectory & Monte Carlo Probability Corridor Prediction",
                 training_period="Empirical physical hydro/aero-dynamic parameter calibration",
                 input_features=["position", "velocity", "heading", "surface_current", "10m_wind", "sea_ice_conc"],
-                evaluation_metrics={"mean_error_24h_km": 8.4, "median_error_24h_km": 6.9, "p95_error_24h_km": 16.2},
+                evaluation_metrics={"note": "Physics kinematic benchmark; see /api/model-metrics for backtest details"},
                 architecture="Kinematic drift equation with Coriolis deflection (-22°) & Monte Carlo ensemble"
             )
         }

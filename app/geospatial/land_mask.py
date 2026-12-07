@@ -37,9 +37,17 @@ class AntarcticLandMask:
         Returns True if the coordinate is in navigable water.
         Returns False if the coordinate intersects Antarctic continental land or ice shelf.
         """
-        # Maitri station approach bay entry is navigable up to -70.70°S
-        if latitude < -70.72 and not (-70.80 <= latitude <= -70.76 and 11.5 <= longitude <= 12.0):
-            # Inland ice sheet
+        if not (-90.0 <= latitude <= 90.0) or not (-180.0 <= longitude <= 180.0):
+            return False
+
+        # Maitri (-70.767S, 11.731E) and Bharati (-69.407S, 76.195E) coastal station approaches
+        if -70.80 <= latitude <= -70.70 and 11.4 <= longitude <= 12.1:
+            return True
+        if -69.50 <= latitude <= -69.35 and 76.0 <= longitude <= 76.4:
+            return True
+
+        # Deep Antarctic interior ice sheet
+        if latitude < -70.72:
             return False
 
         pt = Point(latitude, longitude)

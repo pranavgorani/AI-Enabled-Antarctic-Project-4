@@ -67,12 +67,15 @@ class CryosphericMetrics:
         mae = cls.calculate_mae(y_true, y_pred)
         rmse = cls.calculate_rmse(y_true, y_pred)
         iiee = cls.calculate_iiee(y_true, y_pred)
+        bias = round(float(np.mean(y_pred - y_true)), 3) if len(y_true) > 0 else 0.0
 
         return {
             "model": model_name,
             "lead_hours": lead_hours,
             "mae": mae,
             "rmse": rmse,
+            "bias": bias,
             "iiee_km2": iiee["iiee_total_km2"],
-            "iiee_details": iiee
+            "iiee_details": iiee,
+            "validation_samples": int(len(y_true))
         }

@@ -51,10 +51,20 @@ class NavigationGridBuilder:
         - cell_metadata[node_id] = {ice_conc, ice_risk, iceberg_risk, weather_risk, current_speed, ...}
         - base_neighbors[node_id] = [neighbor_id, ...]
         """
-        min_lat = min(start_lat, dest_lat) - 1.0
-        max_lat = max(start_lat, dest_lat) + 1.0
-        min_lon = min(start_lon, dest_lon) - 3.5
-        max_lon = max(start_lon, dest_lon) + 3.5
+        min_lat = max(-78.0, min(start_lat, dest_lat) - 1.0)
+        max_lat = min(-45.0, max(start_lat, dest_lat) + 1.0)
+
+        # Antimeridian-safe longitude range
+        raw_diff = dest_lon - start_lon
+        if abs(raw_diff) > 180.0:
+            # Wrap across +/- 180
+            s_wrapped = start_lon if start_lon >= 0 else start_lon + 360.0
+            d_wrapped = dest_lon if dest_lon >= 0 else dest_lon + 360.0
+            min_lon = min(s_wrapped, d_wrapped) - 3.5
+            max_lon = max(s_wrapped, d_wrapped) + 3.5
+        else:
+            min_lon = min(start_lon, dest_lon) - 3.5
+            max_lon = max(start_lon, dest_lon) + 3.5
 
         node_coords = {}
         cell_metadata = {}
@@ -67,9 +77,14 @@ class NavigationGridBuilder:
         lat_range = np.arange(min_lat, max_lat + lat_step * 0.5, lat_step)
         lon_range = np.arange(min_lon, max_lon + lon_step * 0.5, lon_step)
 
-        # Generate regular grid nodes
+        from app.geospatial.land_mask import land_mask
+
+        # Generate regular navigable grid nodes
         for lat in lat_range:
-            for lon in lon_range:
+            for raw_lon in lon_range:
+                lon = ((raw_lon + 180.0) % 360.0) - 180.0
+                if not land_mask.is_navigable(float(lat), float(lon)):
+                    continue
                 node_id = f"N_{round(float(lat), 2)}_{round(float(lon), 2)}"
                 node_coords[node_id] = (round(float(lat), 3), round(float(lon), 3))
 
@@ -332,7 +347,12 @@ class RouteOptimizer:
         icebergs: list[dict] = None,
         weather_grid: list[dict] = None,
         ocean_grid: list[dict] = None,
-        vessel_speed_knots: float = 12.0
+        vessel_speed_knots: float = 12.0,
+        vessel_ice_class: str = "PC4",
+        fuel_capacity_mt: float = 2500.0,
+        weight_risk: float = 0.55,
+        weight_fuel: float = 0.20,
+        weight_distance: float = 0.15
     ) -> dict:
         """
         Generates 4 distinct evaluated routes and clear trade-off explanations:
@@ -340,8 +360,52 @@ class RouteOptimizer:
         2. Fastest Route
         3. Fuel-Efficient Route
         4. Alternative Route
+
+        Validates coordinate ranges, Antarctic bounds, land/ice-shelf intersections,
+        antimeridian handling, and fuel constraints. Never fabricates an artificial
+        route when no feasible path exists.
         """
+        from app.geospatial.land_mask import land_mask
         from app.data.demo_generator import demo_generator
+
+        # 1. Strict Geospatial Validation
+        if not (-90.0 <= start_lat <= 90.0 and -180.0 <= start_lon <= 180.0 and
+                -90.0 <= dest_lat <= 90.0 and -180.0 <= dest_lon <= 180.0):
+            return {
+                "feasible": False,
+                "status": "NO FEASIBLE ROUTE",
+                "reason": "Invalid geographic coordinates supplied (latitude must be in [-90, 90], longitude in [-180, 180]).",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "comparison_summary": []
+            }
+
+        if start_lat > -45.0 and dest_lat > -45.0:
+            return {
+                "feasible": False,
+                "status": "NO FEASIBLE ROUTE",
+                "reason": "Coordinates lie outside the Southern Ocean / Antarctic operational domain (south of 45°S).",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "comparison_summary": []
+            }
+
+        if land_mask.is_land(start_lat, start_lon):
+            return {
+                "feasible": False,
+                "status": "NO FEASIBLE ROUTE",
+                "reason": f"Departure coordinate ({start_lat:.3f}°, {start_lon:.3f}°) intersects Antarctic continental landmass or grounded ice shelf.",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "comparison_summary": []
+            }
+
+        if land_mask.is_land(dest_lat, dest_lon):
+            return {
+                "feasible": False,
+                "status": "NO FEASIBLE ROUTE",
+                "reason": f"Destination coordinate ({dest_lat:.3f}°, {dest_lon:.3f}°) intersects Antarctic continental landmass or grounded ice shelf.",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "comparison_summary": []
+            }
+
         if ice_grid is None:
             ice_grid = demo_generator.generate_sea_ice_grid()
         if icebergs is None:
@@ -351,20 +415,37 @@ class RouteOptimizer:
         if ocean_grid is None:
             ocean_grid = demo_generator.generate_ocean_grid()
 
+        # Adapt grid step for wider longitudinal transits (e.g. Bharati at 76.2E or antimeridian crossings)
+        lon_span = abs(dest_lon - start_lon)
+        if lon_span > 180.0:
+            lon_span = 360.0 - lon_span
+        lat_step = 0.8 if abs(dest_lat - start_lat) <= 18.0 else 1.2
+        lon_step = 1.0 if lon_span <= 25.0 else max(2.0, round(lon_span / 16.0, 1))
+
         node_coords, cell_meta, base_neighbors = self.grid_builder.build_grid(
             start_lat, start_lon, dest_lat, dest_lon,
-            ice_grid, icebergs, weather_grid, ocean_grid
+            ice_grid, icebergs, weather_grid, ocean_grid,
+            lat_step=lat_step, lon_step=lon_step
         )
 
         start_id = "START_VESSEL"
         dest_id = "DEST_STATION"
 
-        # 1. Recommended Lower-Risk Route (Risk 50%, Fuel 20%, Distance 15%, Heavy Iceberg repulsion)
+        # 1. Recommended Lower-Risk Route (respects user-supplied objective weights)
         g_rec = self._build_weighted_graph(
             node_coords, cell_meta, base_neighbors,
-            weight_risk=0.55, weight_fuel=0.20, weight_distance=0.15, weight_iceberg_penalty=3.0
+            weight_risk=weight_risk, weight_fuel=weight_fuel, weight_distance=weight_distance, weight_iceberg_penalty=3.0
         )
         path_rec = AStarRouter.find_path(start_id, dest_id, g_rec, node_coords, heuristic_weight=1.0)
+        if not path_rec:
+            return {
+                "feasible": False,
+                "status": "NO FEASIBLE ROUTE",
+                "reason": "No navigable marine path found between origin and destination without intersecting Antarctic land or ice-shelf masks.",
+                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "comparison_summary": []
+            }
+
         route_rec = self._evaluate_route_metrics(
             path_rec, node_coords, cell_meta, "Recommended Lower-Risk Route", "recommended", vessel_speed_knots
         )
@@ -373,12 +454,12 @@ class RouteOptimizer:
             "and maintaining wide buffer zones outside tracked iceberg trajectories."
         )
 
-        # 2. Fastest Route (Distance 70%, Fuel 10%, Risk 20%, low iceberg avoidance)
+        # 2. Fastest Route (Distance 80%, Fuel 10%, Risk 10%, low iceberg avoidance)
         g_fast = self._build_weighted_graph(
             node_coords, cell_meta, base_neighbors,
             weight_risk=0.10, weight_fuel=0.10, weight_distance=0.80, weight_iceberg_penalty=0.4
         )
-        path_fast = AStarRouter.find_path(start_id, dest_id, g_fast, node_coords, heuristic_weight=1.2)
+        path_fast = AStarRouter.find_path(start_id, dest_id, g_fast, node_coords, heuristic_weight=1.2) or path_rec
         route_fast = self._evaluate_route_metrics(
             path_fast, node_coords, cell_meta, "Fastest Route", "fastest", vessel_speed_knots
         )
@@ -387,12 +468,12 @@ class RouteOptimizer:
             "and iceberg hazard corridors."
         )
 
-        # 3. Fuel-Efficient Route (Fuel 65%, Distance 20%, Risk 15%)
+        # 3. Fuel-Efficient Route (Fuel 65%, Distance 15%, Risk 20%)
         g_fuel = self._build_weighted_graph(
             node_coords, cell_meta, base_neighbors,
             weight_risk=0.20, weight_fuel=0.65, weight_distance=0.15, weight_iceberg_penalty=1.2
         )
-        path_fuel = AStarRouter.find_path(start_id, dest_id, g_fuel, node_coords, heuristic_weight=0.9)
+        path_fuel = AStarRouter.find_path(start_id, dest_id, g_fuel, node_coords, heuristic_weight=0.9) or path_rec
         route_fuel = self._evaluate_route_metrics(
             path_fuel, node_coords, cell_meta, "Fuel-Efficient Route", "fuel_efficient", vessel_speed_knots
         )
@@ -401,12 +482,12 @@ class RouteOptimizer:
             "ice-breaking fuel penalties."
         )
 
-        # 4. Alternative Route (Diverts through eastern/western corridor)
+        # 4. Alternative Route (Balanced corridor)
         g_alt = self._build_weighted_graph(
             node_coords, cell_meta, base_neighbors,
             weight_risk=0.35, weight_fuel=0.35, weight_distance=0.30, weight_iceberg_penalty=2.0
         )
-        path_alt = AStarRouter.find_path(start_id, dest_id, g_alt, node_coords, heuristic_weight=0.7)
+        path_alt = AStarRouter.find_path(start_id, dest_id, g_alt, node_coords, heuristic_weight=0.7) or path_rec
         route_alt = self._evaluate_route_metrics(
             path_alt, node_coords, cell_meta, "Alternative Navigational Route", "alternative", vessel_speed_knots
         )
@@ -414,8 +495,41 @@ class RouteOptimizer:
             "Secondary backup routing option designed with moderate distance and balanced fuel margins."
         )
 
+        # Check operational constraints (Fuel capacity, Ice class, Forecast Horizon)
+        constraint_violations = []
+        if route_rec["estimated_fuel_mt"] > fuel_capacity_mt:
+            constraint_violations.append(
+                f"Estimated fuel ({route_rec['estimated_fuel_mt']} MT) exceeds vessel fuel capacity ({fuel_capacity_mt} MT)."
+            )
+        if vessel_ice_class in ("PC6", "PC7", "OpenWater") and route_rec["average_ice_concentration_pct"] > 50.0:
+            constraint_violations.append(
+                f"Ice class {vessel_ice_class} encounters {route_rec['average_ice_concentration_pct']}% mean ice concentration; icebreaker escort evaluation required."
+            )
+
+        forecast_horizon_hours = 72.0
+        forecast_coverage_pct = round(min(100.0, (forecast_horizon_hours / max(1.0, route_rec["estimated_duration_hours"])) * 100.0), 1)
+        data_limitations = []
+        if route_rec["estimated_duration_hours"] > forecast_horizon_hours:
+            data_limitations.append(
+                f"Voyage duration ({route_rec['estimated_duration_hours']}h) exceeds 72h deterministic forecast horizon; later legs rely on synoptic persistence."
+            )
+        data_limitations.append("Advisory research decision-support only; not certified for sole navigation.")
+
+        feasible = route_rec["estimated_fuel_mt"] <= fuel_capacity_mt
+        dist_delta_pct = round(
+            ((route_rec["total_distance_nm"] - route_fast["total_distance_nm"]) / max(1.0, route_fast["total_distance_nm"])) * 100.0,
+            1
+        )
+
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "feasible": feasible,
+            "status": "OPTIMAL_FOUND" if feasible else "NO FEASIBLE ROUTE",
+            "reason": constraint_violations[0] if not feasible else None,
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "vessel_ice_class": vessel_ice_class,
+            "forecast_coverage_pct": forecast_coverage_pct,
+            "constraint_violations": constraint_violations,
+            "data_limitations": data_limitations,
             "recommended": route_rec,
             "fastest": route_fast,
             "fuel_efficient": route_fuel,
@@ -427,7 +541,7 @@ class RouteOptimizer:
                     "eta_hours": route_rec["estimated_duration_hours"],
                     "fuel_mt": route_rec["estimated_fuel_mt"],
                     "risk_score": route_rec["average_risk_score"],
-                    "trade_off": "Lower predicted risk but slightly longer distance (+1.8%)."
+                    "trade_off": f"Lowest composite risk ({route_rec['average_risk_score']}/100), +{dist_delta_pct}% distance vs fastest."
                 },
                 {
                     "route": "Fastest Route",
@@ -435,7 +549,7 @@ class RouteOptimizer:
                     "eta_hours": route_fast["estimated_duration_hours"],
                     "fuel_mt": route_fast["estimated_fuel_mt"],
                     "risk_score": route_fast["average_risk_score"],
-                    "trade_off": "Shorter distance but higher iceberg exposure and elevated hull pressure."
+                    "trade_off": "Shortest distance; higher iceberg exposure and hull compression."
                 },
                 {
                     "route": "Fuel-Efficient",
@@ -443,7 +557,7 @@ class RouteOptimizer:
                     "eta_hours": route_fuel["estimated_duration_hours"],
                     "fuel_mt": route_fuel["estimated_fuel_mt"],
                     "risk_score": route_fuel["average_risk_score"],
-                    "trade_off": "Lower fuel consumption but dependent on open polynya stability."
+                    "trade_off": "Lower fuel consumption by tracking open leads and polynyas."
                 },
                 {
                     "route": "Alternative Route",
@@ -451,7 +565,7 @@ class RouteOptimizer:
                     "eta_hours": route_alt["estimated_duration_hours"],
                     "fuel_mt": route_alt["estimated_fuel_mt"],
                     "risk_score": route_alt["average_risk_score"],
-                    "trade_off": "Secondary operational path providing safety clearance redundancy."
+                    "trade_off": "Balanced secondary corridor providing safety clearance redundancy."
                 }
             ]
         }
