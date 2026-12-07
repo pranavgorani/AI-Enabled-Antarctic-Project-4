@@ -1,0 +1,16 @@
+{
+  "name": "CRYOVANTA AI — Polar Intelligence Systems",
+  "short_name": "CRYOVANTA AI",
+  "description": "AI-Powered Antarctic Navigation, Ice Forecasting, and Maritime Risk Intelligence.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7FAFC",
+  "theme_color": "#0891B2",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

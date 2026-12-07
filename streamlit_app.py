@@ -40,141 +40,132 @@ from app.simulation.simulator import simulator, SimulationParameters
 
 # Page configuration
 st.set_page_config(
-    page_title="POLAR NAVIGATOR AI | MoES - NCPOR",
-    page_icon="❄️",
+    page_title="CRYOVANTA AI | Polar Intelligence Systems",
+    page_icon="🧭",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-# Custom High-End Antarctic Command Center CSS Styling
+# Glacier Light Theme CSS Styling for CRYOVANTA AI
 st.markdown("""
 <style>
-    /* Dark Navy & Ice Blue Mission Control Styling */
     .stApp {
-        background-color: #070D19;
-        color: #E2E8F0;
-        font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        background-color: #F7FAFC;
+        color: #102D43;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
     }
     
-    /* Top Banner / Header */
     .polar-header {
-        background: linear-gradient(135deg, #0B192C 0%, #1E3E62 50%, #000000 100%);
+        background: linear-gradient(135deg, #FFFFFF 0%, #E0F2FE 65%, #BAE6FD 100%);
         padding: 20px 28px;
         border-radius: 12px;
-        border: 1px solid #1E4E8C;
+        border: 1px solid #DCE8EF;
         margin-bottom: 20px;
-        box-shadow: 0 4px 20px rgba(0, 180, 216, 0.15);
+        box-shadow: 0 4px 16px rgba(16, 45, 67, 0.06);
     }
     .polar-title {
-        font-size: 2.1rem;
+        font-size: 2.0rem;
         font-weight: 800;
-        letter-spacing: 1.5px;
-        color: #38BDF8;
+        letter-spacing: 1px;
+        color: #102D43;
         margin: 0;
-        text-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
     }
     .polar-subtitle {
-        font-size: 1.05rem;
-        color: #94A3B8;
+        font-size: 1.0rem;
+        color: #52677A;
         margin-top: 4px;
-        font-weight: 400;
+        font-weight: 500;
     }
     .polar-agency {
         display: inline-block;
-        background: rgba(14, 165, 233, 0.15);
-        color: #67E8F9;
+        background: #FFFFFF;
+        color: #0369A1;
         padding: 3px 10px;
         border-radius: 6px;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         font-weight: 600;
-        border: 1px solid rgba(14, 165, 233, 0.3);
+        border: 1px solid #BAE6FD;
         margin-top: 8px;
     }
     
-    /* Status Bar Pills */
     .status-pill {
         display: inline-block;
         padding: 4px 12px;
         border-radius: 20px;
-        font-size: 0.78rem;
+        font-size: 0.75rem;
         font-weight: 700;
         margin-right: 8px;
         text-transform: uppercase;
         letter-spacing: 0.5px;
     }
     .pill-green {
-        background-color: rgba(16, 185, 129, 0.2);
-        color: #34D399;
-        border: 1px solid #10B981;
+        background-color: #ECFDF5;
+        color: #059669;
+        border: 1px solid #A7F3D0;
     }
     .pill-amber {
-        background-color: rgba(245, 158, 11, 0.2);
-        color: #FBBF24;
-        border: 1px solid #F59E0B;
+        background-color: #FFFBEB;
+        color: #D97706;
+        border: 1px solid #FDE68A;
     }
     .pill-blue {
-        background-color: rgba(56, 189, 248, 0.2);
-        color: #38BDF8;
-        border: 1px solid #0EA5E9;
+        background-color: #E0F2FE;
+        color: #0369A1;
+        border: 1px solid #BAE6FD;
     }
     .pill-red {
-        background-color: rgba(239, 68, 68, 0.2);
-        color: #F87171;
-        border: 1px solid #EF4444;
+        background-color: #FEF2F2;
+        color: #DC2626;
+        border: 1px solid #FECACA;
     }
     
-    /* Metric Cards */
     .metric-card {
-        background: #0E1E38;
-        border: 1px solid #1E3A8A;
+        background: #FFFFFF;
+        border: 1px solid #DCE8EF;
         border-radius: 10px;
         padding: 14px 18px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        box-shadow: 0 2px 8px rgba(16, 45, 67, 0.04);
         margin-bottom: 12px;
     }
     .metric-card-label {
-        color: #94A3B8;
-        font-size: 0.8rem;
+        color: #52677A;
+        font-size: 0.78rem;
         text-transform: uppercase;
         font-weight: 600;
         letter-spacing: 0.5px;
     }
     .metric-card-val {
-        color: #F8FAFC;
-        font-size: 1.65rem;
+        color: #102D43;
+        font-size: 1.55rem;
         font-weight: 800;
         margin: 4px 0;
     }
     .metric-card-sub {
-        color: #38BDF8;
+        color: #0891B2;
         font-size: 0.78rem;
     }
 
-    /* Disclaimer Box */
     .disclaimer-box {
-        background: rgba(239, 68, 68, 0.1);
-        border-left: 4px solid #EF4444;
+        background: #FFFBEB;
+        border-left: 4px solid #D97706;
         padding: 10px 15px;
         border-radius: 0 8px 8px 0;
         margin-bottom: 18px;
         font-size: 0.82rem;
-        color: #FCA5A5;
+        color: #78350F;
     }
     
-    /* Alert Banner */
     .alert-banner {
-        background: linear-gradient(90deg, #7F1D1D 0%, #450A0A 100%);
-        border: 1px solid #DC2626;
+        background: #FEF2F2;
+        border: 1px solid #FECACA;
         border-radius: 8px;
         padding: 12px 18px;
         margin-bottom: 18px;
-        box-shadow: 0 0 15px rgba(220, 38, 38, 0.3);
     }
     
-    /* Route Compare Card */
     .route-card {
-        background: #0D2040;
-        border: 1px solid #1E40AF;
+        background: #FFFFFF;
+        border: 1px solid #DCE8EF;
         border-radius: 10px;
         padding: 16px;
         margin-bottom: 12px;
@@ -261,9 +252,9 @@ st.markdown(f"""
 <div class="polar-header">
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
         <div>
-            <h1 class="polar-title">POLAR NAVIGATOR AI</h1>
-            <div class="polar-subtitle">AI-Enabled Antarctic Sea-Ice, Iceberg Trajectory & Navigation Decision Support System</div>
-            <div class="polar-agency">MoES / National Centre for Polar and Ocean Research (NCPOR) — Smart India Hackathon Prototype</div>
+            <h1 class="polar-title">CRYOVANTA AI</h1>
+            <div class="polar-subtitle">CRYOVANTA — Polar Intelligence Systems | Navigate Beyond the Frozen Frontier.</div>
+            <div class="polar-agency">Independent Project 04 — Research & Hackathon Decision-Support Prototype</div>
         </div>
         <div style="text-align: right; margin-top: 8px;">
             <span class="status-pill pill-green">● SYSTEM READY</span>

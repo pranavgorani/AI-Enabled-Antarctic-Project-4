@@ -1,0 +1,107 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-canvas: #F7FAFC;
+  --surface: #FFFFFF;
+  --secondary: #E0F2FE;
+  --glacier-blue: #BAE6FD;
+  --primary-accent: #0891B2;
+  --ocean-blue: #0369A1;
+  --deep-navy: #102D43;
+  --secondary-text: #52677A;
+  --aurora-teal: #0D9488;
+  --border-ice: #DCE8EF;
+  --success: #059669;
+  --warning: #D97706;
+  --danger: #DC2626;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--deep-navy);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, .font-heading {
+  font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+}
+
+.font-mono-data {
+  font-family: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Glacier frosted card */
+.glacier-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border-ice);
+  box-shadow: 0 4px 20px -4px rgba(16, 45, 67, 0.06), 0 1px 3px rgba(16, 45, 67, 0.04);
+}
+
+.glacier-glass {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(186, 230, 253, 0.8);
+}
+
+/* Subtle topographic & scientific grid backdrop */
+.polar-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(8, 145, 178, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 145, 178, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Accessible focus rings */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #0891B2;
+  outline-offset: 2px;
+}
+
+/* Leaflet light theme integration */
+.leaflet-container {
+  background: #E8F4FA !important;
+  font-family: 'Inter', sans-serif !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #FFFFFF !important;
+  color: #102D43 !important;
+  border: 1px solid #BAE6FD !important;
+  border-radius: 10px !important;
+  box-shadow: 0 12px 28px -6px rgba(16, 45, 67, 0.16) !important;
+}
+
+.leaflet-popup-tip {
+  background: #FFFFFF !important;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F7FA;
+}
+::-webkit-scrollbar-thumb {
+  background: #B8D4E3;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #0891B2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

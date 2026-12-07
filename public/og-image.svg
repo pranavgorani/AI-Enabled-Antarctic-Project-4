@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7FAFC"/>
+      <stop offset="55%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g opacity="0.25" stroke="#0891B2" stroke-width="1">
+    <line x1="0" y1="150" x2="1200" y2="150"/>
+    <line x1="0" y1="315" x2="1200" y2="315"/>
+    <line x1="0" y1="480" x2="1200" y2="480"/>
+    <line x1="300" y1="0" x2="300" y2="630"/>
+    <line x1="600" y1="0" x2="600" y2="630"/>
+    <line x1="900" y1="0" x2="900" y2="630"/>
+  </g>
+  <g transform="translate(140, 175)">
+    <ellipse cx="130" cy="130" rx="115" ry="44" transform="rotate(-24 130 130)" stroke="#0D9488" stroke-width="5" stroke-dasharray="10 8"/>
+    <circle cx="130" cy="130" r="88" stroke="#0891B2" stroke-width="3" opacity="0.45"/>
+    <polygon points="130,30 198,166 130,142 62,166" fill="#0369A1"/>
+    <polygon points="130,30 198,166 130,142" fill="#0891B2"/>
+    <polygon points="130,142 198,166 130,224 62,166" fill="#FFFFFF"/>
+    <polygon points="130,172 154,210 130,200 106,210" fill="#102D43"/>
+    <circle cx="222" cy="76" r="10" fill="#0D9488"/>
+  </g>
+  <text x="450" y="255" font-family="system-ui, sans-serif" font-size="68" font-weight="700" fill="#102D43" letter-spacing="3">CRYOVANTA AI</text>
+  <text x="450" y="315" font-family="system-ui, sans-serif" font-size="28" font-weight="600" fill="#0369A1">Polar Intelligence Systems — Project 04</text>
+  <text x="450" y="370" font-family="system-ui, sans-serif" font-size="22" fill="#52677A">Navigate Beyond the Frozen Frontier.</text>
+  <text x="450" y="425" font-family="monospace" font-size="18" fill="#0D9488">Antarctic Sea-Ice Forecasting • Iceberg Drift • POLARIS RIO • 3D Digital Twin</text>
+</svg>
